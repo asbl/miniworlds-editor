@@ -5,6 +5,7 @@ import { ENTRY_DEFAULT } from '../project/manifest'
 import { isTextPath } from '../project/search'
 import { isProgramText } from '../history/restore'
 import type { ProjectSettings } from '../project/settings'
+import { prefetchAllowed } from '../runtime/prefetch'
 import type { RunResult, Runner, RuntimeConfig } from '../runtime/runner'
 import { errorNote, type ErrorNote } from '../runtime/explain'
 import { errorLocation, type TraceLocation } from '../runtime/traceback'
@@ -48,8 +49,10 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
   const configKey = JSON.stringify([settings.miniworlds, settings.packages])
 
   // Warm up Python as soon as the project is open, so that "Run" starts quickly.
+  // On metered/slow connections the runtime boots on the first Run instead, so
+  // the editor itself loads without the ~10 MB download.
   useEffect(() => {
-    if (!settingsLoaded) return
+    if (!settingsLoaded || !prefetchAllowed()) return
     let stale = false
     void catalogReady(catalog).then(() => {
       if (stale || runner.state.phase === 'running' || runner.state.phase === 'stopping') return

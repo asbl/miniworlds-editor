@@ -47,6 +47,12 @@ export function setLang(lang: Lang, remember = true): void {
   listeners.forEach((l) => l())
 }
 
+/** Calls `listener` on every language change; returns an unsubscribe function. */
+export function onLangChange(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
 /** Translate; `{name}` placeholders are filled from `params`. */
 export function t(key: MessageKey, params?: Record<string, string | number>, lang: Lang = current): string {
   const text = catalogs[lang][key] ?? catalogs.de[key] ?? key

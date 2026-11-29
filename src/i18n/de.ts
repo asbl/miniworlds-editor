@@ -37,6 +37,7 @@ export const de = {
   "git.backup": "Sicherung vor dem letzten Pull herunterladen",
   "git.unknown": "Änderungsübersicht nicht verfügbar.",
   'app.title': 'miniworlds-Editor',
+  'app.title.long': 'miniworlds-Editor – 2D-Welten und Spiele in Python, direkt im Browser',
   'lang.label': 'Sprache',
 
   'starter.world': 'Spielfeld',

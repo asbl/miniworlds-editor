@@ -126,6 +126,14 @@ export function Welcome({ actions, onTemplate, onStart, onCode }: WelcomeProps) 
           )
         })}
       </div>
+      <div class="welcome-footer">
+        <a href={lang === 'de' ? 'https://miniworldmaker.de/de/tutorial/' : 'https://miniworldmaker.de/en/'} target="_blank" rel="noreferrer">
+          {t('welcome.docs')}
+        </a>
+        <button type="button" class="link-button" onClick={onStart}>
+          {t('welcome.skip')}
+        </button>
+      </div>
     </Modal>
   )
 }

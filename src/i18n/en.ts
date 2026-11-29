@@ -37,6 +37,7 @@ export const en: Record<keyof typeof de, string> = {
   "git.backup": "Download backup from before the last pull",
   "git.unknown": "Change list unavailable.",
   'app.title': 'miniworlds editor',
+  'app.title.long': 'miniworlds editor – 2D worlds and games in Python, right in the browser',
   'lang.label': 'Language',
 
   'starter.world': 'MyWorld',

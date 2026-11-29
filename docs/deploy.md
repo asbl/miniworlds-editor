@@ -93,7 +93,7 @@ Liegt neben `index.html` und lässt sich ändern, ohne neu zu bauen (Vorlage: `c
 
 ## Alte Einstiege (abgelöst am 2026-11-26)
 
-- `https://miniworlds.opencoding.de/` leitet (302) auf `https://editor.opencoding.de/` um. Die alten H5P-Varianten bleiben mit
+- `https://miniworlds.opencoding.de/` leitet auf `https://editor.opencoding.de/` um – dauerhaft als **301** einrichten, damit Browser, Lesezeichen und Suchmaschinen die Ziel-Domain übernehmen (aktuell noch 302). Die alten H5P-Varianten bleiben mit
   `?ide=python`, `?ide=miniworlds`, `?ide=java` (und `…Blocks`) erreichbar; dort im Browser gespeicherter Code bleibt erhalten.
   Die Regel steht in der nginx-Konfiguration dieser Seite auf dem Server (`location = /`). Zurücknehmen: die Regel entfernen, nginx neu laden
   und den Server-Check für `/` wieder auf Status 200 stellen.

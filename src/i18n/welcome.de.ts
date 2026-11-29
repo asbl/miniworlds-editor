@@ -9,6 +9,8 @@ export const welcomeDe = {
   'welcome.code': 'Mit Lehrercode starten',
   'welcome.code.text': 'Gib den Code von deiner Lehrkraft oder deinen eigenen Projektcode ein.',
   'welcome.reopen': 'Erste Schritte …',
+  'welcome.skip': 'Überspringen',
+  'welcome.docs': 'Dokumentation & Tutorials',
   // ---- import hints ----
   'import.title': 'Projekt importieren',
   'import.intro': 'Aus jedem Import entsteht ein neues Projekt – nichts Vorhandenes wird überschrieben.',
