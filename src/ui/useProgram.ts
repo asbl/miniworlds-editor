@@ -4,7 +4,8 @@ import type { Catalog } from '../packages/catalog'
 import { ENTRY_DEFAULT } from '../project/manifest'
 import { isTextPath } from '../project/search'
 import { isProgramText } from '../history/restore'
-import type { ProjectSettings } from '../project/settings'
+import { cleanRequirements, type ProjectSettings } from '../project/settings'
+import { readRequirements } from '../project/requirements'
 import { prefetchAllowed } from '../runtime/prefetch'
 import type { RunResult, Runner, RuntimeConfig } from '../runtime/runner'
 import { errorNote, type ErrorNote } from '../runtime/explain'
@@ -19,9 +20,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Wait for the version list, but not for long: offline start must stay quick. */
 const catalogReady = (catalog: Catalog) => Promise.race([catalog.load(), sleep(2500)])
 
-export function runtimeConfig(settings: ProjectSettings, catalog: Catalog): RuntimeConfig {
+/** Packages come from the project settings and from the project's requirements.txt (read anew each time). */
+export async function runtimeConfig(settings: ProjectSettings, catalog: Catalog, fs: Fs): Promise<RuntimeConfig> {
   // Unpinned projects get the newest known version as an exact number, so a worker is reused instead of re-resolving "latest".
-  return { miniworlds: settings.miniworlds ?? catalog.data?.latest ?? null, packages: settings.packages }
+  return { miniworlds: settings.miniworlds ?? catalog.data?.latest ?? null, packages: cleanRequirements([...settings.packages, ...(await readRequirements(fs))]) }
 }
 
 interface Args {
@@ -54,9 +56,10 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
   useEffect(() => {
     if (!settingsLoaded || !prefetchAllowed()) return
     let stale = false
-    void catalogReady(catalog).then(() => {
+    void catalogReady(catalog).then(async () => {
+      const next = await runtimeConfig(settings, catalog, fs)
       if (stale || runner.state.phase === 'running' || runner.state.phase === 'stopping') return
-      config.current = runtimeConfig(settings, catalog)
+      config.current = next
       runner.ensureBooted(config.current).catch(() => {}) // the failure is already in the console
     })
     return () => {
@@ -105,7 +108,7 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
       // what is about to run (not what is in the editor when it ends: that may have been edited meanwhile)
       const sent = Object.fromEntries(Object.entries(files).filter(([path]) => isProgramText(path)).map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
       await catalogReady(catalog)
-      config.current = runtimeConfig(settings, catalog)
+      config.current = await runtimeConfig(settings, catalog, fs)
       const running = runner.run(files, entry, config.current, { scenario: mode === 'miniworlds' })
       runner.canvas.focus()
       const result = await running

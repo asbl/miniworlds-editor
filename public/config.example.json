@@ -1,5 +1,5 @@
 {
-  "pyodideBase": "./pyodide/v0.29.3/full/",
+  "pyodideBase": "./pyodide/v0.29.5/full/",
   "embedOrigins": [
     "https://moodle.example.org"
   ],

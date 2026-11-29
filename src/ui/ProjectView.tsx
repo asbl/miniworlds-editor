@@ -432,7 +432,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
       {showPackages && (
         <PackagesDialog
           packages={settings.packages}
-          install={(requirement) => runner.install(requirement, runtimeConfig(settings, catalog))}
+          install={async (requirement) => runner.install(requirement, await runtimeConfig(settings, catalog, fs))}
           onChange={(packages) => void updateSettings({ packages })}
           onClose={() => setShowPackages(false)}
         />
