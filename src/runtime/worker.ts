@@ -1,7 +1,7 @@
 import runnerSource from './runner.py?raw'
 import traceSource from './trace.py?raw'
 import liveSource from './livepatch.py?raw'
-import { RUNTIME_PACKAGES } from './config'
+import { ON_DEMAND_PACKAGES, RUNTIME_PACKAGES } from './config'
 import type { BootStep, FileChanges, FromWorker, ToWorker, TraceBatch } from './protocol'
 
 /** Minimal view of the Pyodide API that this file uses (pyodide is loaded from a URL at runtime, not bundled). */
@@ -166,6 +166,11 @@ function cancelInputs() {
 
 const progress = (step: BootStep) => post({ type: 'progress', step })
 
+/** pymunk (from PyPI) needs cffi from the Pyodide distribution. */
+async function loadNativeDependencies(py: Pyodide) {
+  if (py.runPython(`import importlib.util\nimportlib.util.find_spec("pymunk") is not None`)) await py.loadPackage(ON_DEMAND_PACKAGES)
+}
+
 async function boot(message: Extract<ToWorker, { type: 'boot' }>): Promise<string> {
   const { canvas, pyodideBase, miniworlds, packages } = message
   inputBase = message.inputBase
@@ -194,6 +199,7 @@ async function boot(message: Extract<ToWorker, { type: 'boot' }>): Promise<strin
   if (packages.length > 0) {
     progress('extra')
     await micropip.install(packages)
+    await loadNativeDependencies(py)
   }
   // The lifecycle helpers are a normal Python module so that tracebacks and imports behave as usual.
   py.FS.writeFile('/home/pyodide/mw_runner.py', new TextEncoder().encode(runnerSource))
@@ -242,6 +248,7 @@ async function install(requirement: string) {
   const py = pyodide as Pyodide
   try {
     await py.pyimport('micropip').install(requirement)
+    await loadNativeDependencies(py)
     py.runPython('import importlib\nimportlib.invalidate_caches()')
     post({ type: 'installed', requirement, ok: true })
   } catch (error) {

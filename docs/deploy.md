@@ -76,7 +76,7 @@ Liegt neben `index.html` und lässt sich ändern, ohne neu zu bauen (Vorlage: `c
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `pyodideBase` | Wo Pyodide herkommt. Vorgabe: jsDelivr. Mit `npm run selfhost` automatisch `./pyodide/v0.29.3/full/`. |
+| `pyodideBase` | Wo Pyodide herkommt. Vorgabe: jsDelivr. Mit `npm run selfhost` automatisch `./pyodide/v0.29.5/full/`. |
 | `imprint` | Impressum des Betreibers als Klartext mit Zeilenumbrüchen (`\n`). Die neutrale Vorlage muss für den eigenen Betrieb ersetzt werden. Sichtbar in den Einstellungen, zusammen mit dem vollständigen MIT-Lizenztext des Editors. |
 | `lowMemory` | `"auto"` (Vorgabe), `true` oder `false`. Auf Geräten mit höchstens 4 GB RAM (`navigator.deviceMemory`, nur Chromium; sonst gilt das Gerät als geräumig) läuft das zweite Python der Editor-Hilfen nur, solange jemand tippt; es startet beim ersten Tippen, bei Vervollständigung oder Klick auf die Statusanzeige und schläft nach 5 Minuten ohne Nutzung wieder ein. Spart etwa 130 MB. |
 | `collabUrl` | Adresse des Relays für „Multiplayer“ (relativ zur Seite, z. B. `/collab`, oder `wss://…`). **Ohne Eintrag ist die Funktion aus** (kein Menüpunkt), siehe `docs/collab.md`. |

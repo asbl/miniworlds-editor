@@ -31,3 +31,8 @@ Das optionale Unterrichtsbackend liegt separat in
 [miniworlds-editor-backend](https://github.com/asbl/miniworlds-editor-backend).
 Der Editor lässt sich ohne dieses Repository klonen, bauen und verwenden.
 [Backend-Anbindung und Kompatibilitätsprüfung](docs/backend.md).
+
+## Extra packages
+
+Projects may list packages in a `requirements.txt` (one per line, e.g. `miniworlds_physics`); they are installed with micropip
+before the program runs, in addition to those chosen under *Python → Packages*.

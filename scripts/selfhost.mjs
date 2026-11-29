@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 const config = readFileSync('src/runtime/config.ts', 'utf8')
 const VERSION = /PYODIDE_VERSION = '([^']+)'/.exec(config)?.[1]
 const list = (name) => [...(new RegExp(`${name} = \\[([^\\]]*)\\]`).exec(config)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1])
-const WANTED = [...new Set([...list('RUNTIME_PACKAGES'), ...list('LANGUAGE_PACKAGES')])]
+const WANTED = [...new Set([...list('RUNTIME_PACKAGES'), ...list('LANGUAGE_PACKAGES'), ...list('ON_DEMAND_PACKAGES')])]
 if (!VERSION || WANTED.length === 0) throw new Error('src/runtime/config.ts: PYODIDE_VERSION or the package lists not found')
 
 const CDN = `https://cdn.jsdelivr.net/pyodide/v${VERSION}/full/`
