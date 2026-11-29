@@ -151,6 +151,8 @@ export const studentEn: Record<keyof typeof studentDe, string> = {
   'image.lib.raster': 'Grid',
 
   'project.share': 'Share as a link …',
+  'project.offer': 'Publish as example to the gallery …',
+  'project.offerPopupBlocked': 'The popup was blocked — please allow popups for this site.',
   'share.title': 'Share “{name}”',
   'share.intro': 'Others can use this link to play your game in the browser.',
   'share.images': 'Pictures in the game',

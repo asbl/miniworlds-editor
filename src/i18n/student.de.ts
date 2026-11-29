@@ -155,6 +155,8 @@ export const studentDe = {
 
   // ---- sharing and the play page ----
   'project.share': 'Teilen als Link …',
+  'project.offer': 'Als Beispiel in die Galerie stellen …',
+  'project.offerPopupBlocked': 'Das Popup wurde blockiert — bitte Popups für diese Seite erlauben.',
   'share.title': '„{name}“ teilen',
   'share.intro': 'Mit diesem Link können andere dein Spiel im Browser spielen.',
   'share.images': 'Bilder im Spiel',

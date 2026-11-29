@@ -29,6 +29,7 @@ import { ImportGuide, Welcome, type ImportActions } from './welcome/Welcome'
 import { ProjectView } from './ProjectView'
 import { ltiAssertion, withoutLti } from '../backend/lti'
 import { BackendProjects, type BackendConnection } from '../backend/projects'
+import { collectOfferPayload, openOfferPopup, respondToOfferPopup } from '../backend/offer'
 import { BackendPanel } from '../backend/BackendPanel'
 import type { Collab } from '../collab/collab'
 import { History } from '../history/history'
@@ -526,6 +527,13 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       }),
     },
     { label: t('project.share'), divider: true, onSelect: guarded(async () => { await flush.current?.(); setSharing(await collectShareContext(await store.open(current), current, browserKeyValue())) }) },
+    ...(backend ? [{ label: t('project.offer'), onSelect: guarded(async () => {
+      await flush.current?.()
+      const popup = openOfferPopup(backend.base)
+      if (!popup) { await infoDialog(t('dialog.error'), t('project.offerPopupBlocked')); return }
+      const ws = await store.open(current)
+      respondToOfferPopup(popup, backend.base, () => collectOfferPayload(ws, current))
+    }) }] : []),
     { label: t('project.exportZip'), onSelect: guarded(async () => { await flush.current?.(); await exportProjectZip(store, current) }) },
     { label: t('project.importHelp'), onSelect: () => setOverlay('import') },
     { label: t('python.menu'), onSelect: () => setPythonSettingsOpen(true) },
