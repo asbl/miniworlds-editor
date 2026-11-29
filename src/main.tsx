@@ -5,11 +5,14 @@ import { PlayApp } from './play/PlayApp'
 import { isPlayHash } from './share/payload'
 import { App } from './ui/App'
 import { createBrowserStore } from './workspace'
-import { getLang } from './i18n'
+import { getLang, onLangChange, t } from './i18n'
 import { prefetchAllowed, prefetchRuntime } from './runtime/prefetch'
 import './style.css'
 
 document.documentElement.lang = getLang()
+const applyTitle = () => (document.title = t('app.title.long'))
+applyTitle()
+onLangChange(applyTitle)
 const config = await loadAppConfig()
 // the first Run needs ~10 MB of Python: start fetching it now, while the editor itself is still being built
 if (prefetchAllowed()) void prefetchRuntime(config.pyodideBase)

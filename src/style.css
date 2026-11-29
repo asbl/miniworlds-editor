@@ -534,6 +534,7 @@ input[type=text], input[type=search], select {
 .welcome-card small { color: var(--accent); }
 .welcome-card span { color: var(--muted); font-size: 13px; }
 .welcome-card.primary-card { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.welcome-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
 .link-button { border: 0; background: none; color: var(--accent); padding: 4px 0; text-align: left; }
 .import-ways { margin: 6px 0 8px; }
 .drop-zone { display: grid; place-items: center; min-height: 64px; margin: 8px 0; padding: 8px; text-align: center; color: var(--muted); border: 2px dashed var(--border); border-radius: 8px; }

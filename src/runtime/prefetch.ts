@@ -51,7 +51,17 @@ export async function prefetchRuntime(base: string, fetcher: typeof fetch = fetc
   await Promise.all([...CORE_FILES.map(get), lock])
 }
 
-/** Not on a metered connection or when the browser asks to save data: the pupil's first Run fetches what it needs anyway. */
-export function prefetchAllowed(connection: { saveData?: boolean } | undefined = (navigator as { connection?: { saveData?: boolean } }).connection): boolean {
-  return connection?.saveData !== true
+interface ConnectionInfo {
+  saveData?: boolean
+  effectiveType?: string
+}
+
+/**
+ * Not on a metered or slow connection: on save-data/2G the ~10 MB runtime is
+ * better fetched on the first Run than while the page itself is still loading.
+ * The worker fetches whatever is missing anyway, so this is only an optimisation.
+ */
+export function prefetchAllowed(connection: ConnectionInfo | undefined = (navigator as { connection?: ConnectionInfo }).connection): boolean {
+  if (connection?.saveData === true) return false
+  return connection?.effectiveType !== '2g' && connection?.effectiveType !== 'slow-2g'
 }

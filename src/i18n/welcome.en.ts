@@ -9,6 +9,8 @@ export const welcomeEn: Record<keyof typeof welcomeDe, string> = {
   'welcome.code': 'Start with a teacher code',
   'welcome.code.text': 'Enter the code from your teacher or your own project code.',
   'welcome.reopen': 'Getting started …',
+  'welcome.skip': 'Skip',
+  'welcome.docs': 'Documentation & tutorials',
   'import.title': 'Import project',
   'import.intro': 'Every import makes a new project – nothing that exists is overwritten.',
   'import.drop': 'Drag a folder, ZIP or Python files here',
