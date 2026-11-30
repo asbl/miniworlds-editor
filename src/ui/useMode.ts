@@ -6,17 +6,18 @@ const key = (project: string) => `miniworlds-editor.mode.${project}`
 /** Set the remembered view of a project before it is shown (embedding page asks for a view). */
 export function rememberMode(project: string, mode: ViewMode): void {
   try {
-    localStorage.setItem(key(project), mode)
+    sessionStorage.setItem(key(project), mode)
   } catch {
-    /* the project then opens in the view it had */
+    /* the project then opens in the default view */
   }
 }
 
-/** Per-project view choice (plain program or Miniworlds view), remembered in the browser. */
+/** Per-project view choice (plain program or Miniworlds view), remembered for this browser tab only.
+ *  A new visit always starts in the default view, "program". */
 export function useMode(project: string): [ViewMode, (mode: ViewMode) => void] {
   const [mode, setModeState] = useState<ViewMode>(() => {
     try {
-      const value = localStorage.getItem(key(project)) // 'greenfoot' = value of earlier versions
+      const value = sessionStorage.getItem(key(project)) // 'greenfoot' = value of earlier versions
       return value === 'miniworlds' || value === 'greenfoot' ? 'miniworlds' : 'program'
     } catch {
       return 'program'
@@ -26,7 +27,7 @@ export function useMode(project: string): [ViewMode, (mode: ViewMode) => void] {
     (next: ViewMode) => {
       setModeState(next)
       try {
-        localStorage.setItem(key(project), next)
+        sessionStorage.setItem(key(project), next)
       } catch {
         /* not remembered */
       }

@@ -186,6 +186,9 @@ input[type=text], input[type=search], select {
 .python-version { display: grid; gap: 6px; }
 .python-version select { width: 100%; min-width: 0; }
 .dialog-buttons .danger { background: var(--danger-bg); border-color: var(--danger-bg); color: var(--danger-fg); }
+.dialog.warning { border-color: #d6a448; }
+.dialog-message.warning { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 10px; padding: 10px 12px; border: 1px solid #d6a448; border-left: 4px solid #d6a448; border-radius: 4px; background: color-mix(in srgb, #d6a448 14%, var(--bg)); color: var(--fg); }
+.warning-sign { flex: none; }
 
 
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--bg); }
@@ -327,6 +330,10 @@ input[type=text], input[type=search], select {
 .imgcard.current { outline: 2px solid var(--accent); }
 .imgcard img { width: 56px; height: 56px; object-fit: contain; }
 .imgcard span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imgcard-wrap { position: relative; display: flex; }
+.imgcard-wrap .imgcard { flex: 1; }
+.imgcard-edit { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; padding: 0; line-height: 1; border: 1px solid var(--border); background: var(--panel); border-radius: 4px; }
+.imgcard-edit:hover, .imgcard-edit:focus-visible { color: var(--accent); border-color: var(--accent); }
 
 .format-button { padding: 4px 10px; font-size: 12px; color: var(--muted); flex: none; }
 .tabs .spacer { flex: 1; }
@@ -473,6 +480,7 @@ input[type=text], input[type=search], select {
 .share-link { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 12px; }
 .share-qr { width: 180px; height: 180px; margin: 8px 0; }
 .share-qr svg { width: 100%; height: 100%; display: block; }
+.share-qr-save { padding: 4px 10px; font-size: 12px; color: var(--muted); border: 1px solid var(--border); }
 
 /* play page */
 .play { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--bg); color: var(--fg); }

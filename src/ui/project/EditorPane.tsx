@@ -1,6 +1,7 @@
 import type { Ref } from 'preact'
 import { t } from '../../i18n'
 import { BlocksMenu } from '../../blocks/BlocksMenu'
+import { SoundMenu } from '../SoundMenu'
 import type { LanguageService } from '../../language/service'
 import type { useLanguage } from '../../language/useLanguage'
 import { isTextPath } from '../../project/search'
@@ -75,11 +76,14 @@ export function EditorPane({ fs, session, state, mount, host, language, language
         </div>
         <span class="spacer" />
         {isPython && !showBinary && (
-          <BlocksMenu
-            onInsert={(block) => {
-              void host.current?.insertBlockWithPrompt(block)
-            }}
-          />
+          <>
+            <BlocksMenu
+              onInsert={(block) => {
+                void host.current?.insertBlockWithPrompt(block)
+              }}
+            />
+            <SoundMenu fs={fs} onInsert={(code) => void host.current?.insertText(code)} />
+          </>
         )}
         {languageState.ruff && isPython && (
           <button type="button" class="format-button" title={t('assist.formatTitle')} onClick={() => void host.current?.format()}>

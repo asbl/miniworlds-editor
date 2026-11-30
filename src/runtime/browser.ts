@@ -23,9 +23,10 @@ export function rememberMuted(muted: boolean): void {
 }
 
 /** The editor's runner: real module Worker, real canvas. */
-export function createBrowserRunner(pyodideBase: string = PYODIDE_BASE): Runner {
+export function createBrowserRunner(pyodideBase: string = PYODIDE_BASE, miniworldsIndex: string | null = null): Runner {
   return new Runner({
     pyodideBase,
+    miniworldsIndex,
     audio: typeof AudioContext === 'undefined' ? undefined : createEngine(),
     inputBase: typeof document === 'undefined' ? undefined : new URL('__mw_stdin__/', document.baseURI).href,
     replyToServiceWorker: (base, id, text) => void fetch(`${base}${id}`, { method: 'POST', body: JSON.stringify({ text }) }).catch(() => {}),

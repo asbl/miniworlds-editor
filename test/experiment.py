@@ -96,6 +96,11 @@ with sync_playwright() as p:
     check("the mode switch remains the way in", page.locator(".mode-switch").get_by_role("button", name="Experimentieren", exact=True).is_enabled())
     page.context.close()
 
+    # --- a new visit starts in the default mode again, even after experimenting before
+    page = open_page(browser, "de-DE")
+    check("a fresh visit defaults to program mode", page.locator(".mode-switch").get_by_role("button", name="Programm").get_attribute("aria-pressed") == "true")
+    page.context.close()
+
     # --- an engine too old for the experiment mode: no offer, button disabled and explained
     page = open_page(browser, "de-DE", errors=errors)
     page.get_by_role("button", name="Projekt:").click()

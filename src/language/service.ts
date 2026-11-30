@@ -23,6 +23,8 @@ export interface LanguageState {
 export interface LanguageEnv {
   createWorker(): LanguageWorkerLike
   pyodideBase: string
+  /** Optional local index for offline miniworlds installs. */
+  miniworldsIndex?: string | null
 }
 
 const REQUEST_TIMEOUT_MS = 8000
@@ -122,7 +124,7 @@ export class LanguageService {
     this.set({ phase: 'booting', hints: false, ruff: false, python: false })
     worker.onmessage = ({ data }) => this.onMessage(worker, data)
     worker.onerror = () => this.fail(worker)
-    worker.postMessage({ type: 'boot', pyodideBase: this.env.pyodideBase, miniworlds })
+    worker.postMessage({ type: 'boot', pyodideBase: this.env.pyodideBase, miniworlds, miniworldsIndex: this.env.miniworldsIndex ?? null })
     return this.ready
   }
 

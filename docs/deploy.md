@@ -90,6 +90,10 @@ Liegt neben `index.html` und lässt sich ändern, ohne neu zu bauen (Vorlage: `c
   Vor dem Wechsel werden Eingaben gespeichert; andere offene Tabs werden zum Neuladen aufgefordert. Offene Tabs prüfen stündlich. Der Cache der App-Dateien enthält einen Hash, der Laufzeit-Cache (Pyodide, Wheels, PyPI) trägt die Pyodide-Version im Namen; Veraltetes wird beim Wechsel gelöscht, Antworten, die HTML statt einer Datei sind, werden nicht gespeichert, und es bleiben höchstens 40 Wheels.
 - Ein Schulnetz, das `cdn.jsdelivr.net` sperrt, braucht `npm run selfhost`. Dann kommt Pyodide samt numpy, pygame-ce, jedi und micropip vom eigenen Server (11 Dateien, ca. 16 MB).
   Die miniworlds-Wheels kommen weiterhin von PyPI (`pypi.org`, `files.pythonhosted.org`); auch dafür gilt der Cache nach dem ersten Laden.
+- **Voll offline ohne PyPI-Erstzugriff:** `npm run selfhost -- --miniworlds` spiegelt zusätzlich die Versionsliste und alle installierbaren Wheels
+  (40 Versionen, ca. 10 MB) nach `dist/wheels/` und `dist/pypi-miniworlds.json` und setzt `miniworldsIndex` in `config.json`.
+  Editor, Welt-Worker und Hilfe-Worker lesen dann ausschließlich lokal; das Versionsmenü kennt alle gespiegelten Versionen auch im frischen Browser.
+  Für eine Desktop-App auf Windows/macOS/Linux siehe [docs/electron.md](electron.md).
 
 ## Alte Einstiege (abgelöst am 2026-11-26)
 
@@ -99,7 +103,7 @@ Liegt neben `index.html` und lässt sich ändern, ohne neu zu bauen (Vorlage: `c
   und den Server-Check für `/` wieder auf Status 200 stellen.
 - Der alte Greenfoot-Client (`miniworlds-moodle-web-player/greenfoot/`) ist aus dem Repo entfernt. Seine Projektdatei `greenfoot.json`
   liest der Editor weiter (und ersetzt sie beim Speichern durch `miniworlds.json`).
-- Die Einbindung in Moodle per `<iframe src=".../?embed=1">` (`docs/embed.md`) ist noch nicht umgesetzt.
+- Einbetten per `<iframe src=".../?embed=1">` ist umgesetzt (`docs/embed.md`), aber **noch nicht in der Moodle-Testaktivität eingespielt**. Der empfohlene Moodle-Weg ist der LTI-Einstieg in einem eigenen Fenster (`docs/lti.md`); der iframe-Weg ist für Aufgaben gedacht, die ihre Dateien selbst liefern und einsammeln.
 
 ## Überwachung und Sicherung
 

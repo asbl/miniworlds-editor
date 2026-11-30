@@ -1,0 +1,2 @@
+node_modules/
+# dist-electron/ is ignored by the repository root (a pattern with ".." does not work here).

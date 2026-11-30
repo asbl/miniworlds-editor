@@ -2,6 +2,7 @@ import runnerSource from './runner.py?raw'
 import traceSource from './trace.py?raw'
 import liveSource from './livepatch.py?raw'
 import { ON_DEMAND_PACKAGES, RUNTIME_PACKAGES } from './config'
+import { engineSpec } from './wheel'
 import type { BootStep, FileChanges, FromWorker, ToWorker, TraceBatch } from './protocol'
 
 /** Minimal view of the Pyodide API that this file uses (pyodide is loaded from a URL at runtime, not bundled). */
@@ -16,7 +17,7 @@ interface Pyodide {
     analyzePath(path: string): { exists: boolean }
   }
   canvas: { setCanvas2D(canvas: OffscreenCanvas): void }
-  globals: { get(name: string): unknown }
+  globals: { get(name: string): unknown; set(name: string, value: unknown): void }
   runPython(code: string): unknown
   runPythonAsync(code: string): Promise<unknown>
   loadPackage(names: string[]): Promise<unknown>
@@ -195,7 +196,10 @@ async function boot(message: Extract<ToWorker, { type: 'boot' }>): Promise<strin
   await py.loadPackage(RUNTIME_PACKAGES)
   const micropip = py.pyimport('micropip')
   progress('miniworlds')
-  await micropip.install(miniworlds ? `miniworlds==${miniworlds}` : 'miniworlds')
+  const engine = await engineSpec(message.miniworldsIndex, miniworlds)
+  py.globals.set('SPEC', engine.spec)
+  py.globals.set('DEPS', engine.deps)
+  await py.runPythonAsync('import micropip\nawait micropip.install(SPEC, deps=DEPS)')
   if (packages.length > 0) {
     progress('extra')
     await micropip.install(packages)

@@ -5,9 +5,9 @@ import { LIBRARY, libraryBytes, placeholderBytes } from '../miniworlds/imageLibr
 import { saveMeta } from '../miniworlds/meta'
 import type { Provenance } from '../miniworlds/provenance'
 import { Catalog } from '../packages/catalog'
-import { ENTRY_DEFAULT } from '../project/manifest'
+import { detectKind, ENTRY_DEFAULT } from '../project/manifest'
 import { isImagePath } from '../project/search'
-import { browserKeyValue } from '../project/settings'
+import { browserKeyValue, saveSettings } from '../project/settings'
 import { createBrowserRunner } from '../runtime/browser'
 import { attachInput } from '../runtime/input'
 import type { Runner } from '../runtime/runner'
@@ -21,7 +21,7 @@ import { creditKinds, decodePayload, materialize, ShareError, type SharePayload 
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-type Loaded = { payload: SharePayload; files: Record<string, Uint8Array> }
+type Loaded = { payload: SharePayload; files: Record<string, Uint8Array>; entry: string }
 
 async function load(): Promise<Loaded> {
   const payload = decodePayload(location.hash)
@@ -32,15 +32,15 @@ async function load(): Promise<Loaded> {
     },
     placeholder: placeholderBytes,
   })
-  if (!(ENTRY_DEFAULT in files)) throw new ShareError('the game has no main.py')
-  return { payload, files }
+  if (!(payload.entry in files)) throw new ShareError(`the game has no start file "${payload.entry}"`)
+  return { payload, files, entry: payload.entry }
 }
 
 /** A shared game: only the world, a start button and (on touch screens) arrow keys. Opens the project in the editor on request. */
 export function PlayApp({ config, runner: injected }: { config: AppConfig; runner?: Runner }) {
   const lang = useLang()
-  const runner = useMemo(() => injected ?? createBrowserRunner(config.pyodideBase), [injected, config.pyodideBase])
-  const catalog = useMemo(() => new Catalog(browserKeyValue()), [])
+  const runner = useMemo(() => injected ?? createBrowserRunner(config.pyodideBase, config.miniworldsIndex), [injected, config.pyodideBase, config.miniworldsIndex])
+  const catalog = useMemo(() => new Catalog(browserKeyValue(), undefined, config.miniworldsIndex), [config.miniworldsIndex])
   const state = useRunnerState(runner)
   const slot = useRef<HTMLDivElement>(null)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -69,7 +69,7 @@ export function PlayApp({ config, runner: injected }: { config: AppConfig; runne
     setStarted(true)
     await Promise.race([catalog.load(), sleep(2500)])
     try {
-      await runner.run(loaded.files, ENTRY_DEFAULT, { miniworlds: loaded.payload.miniworlds ?? catalog.data?.latest ?? null, packages: loaded.payload.packages })
+      await runner.run(loaded.files, loaded.entry, { miniworlds: loaded.payload.miniworlds ?? catalog.data?.latest ?? null, packages: loaded.payload.packages })
     } catch (error) {
       runner.note(error instanceof Error ? error.message : String(error), 'stderr')
     }
@@ -95,6 +95,11 @@ export function PlayApp({ config, runner: injected }: { config: AppConfig; runne
     const name = await uniqueProjectName(store, payload.name)
     const ws = await store.open(name)
     for (const [path, bytes] of Object.entries(files)) await ws.fs.write(path, bytes)
+    // a start file chosen in the editor travels along; without a project.toml to hold it, remember it for the copy
+    const kind = detectKind(await ws.fs.list())
+    if (kind !== 'project' && loaded.entry !== ENTRY_DEFAULT) {
+      await saveSettings(ws.fs, kind, name, browserKeyValue(), { miniworlds: payload.miniworlds, packages: payload.packages, entry: loaded.entry })
+    }
     const images: Provenance = {}
     for (const { path, id } of payload.library) images[path] = { source: 'library', id }
     for (const path of payload.withheld) images[path] = { source: 'upload' }

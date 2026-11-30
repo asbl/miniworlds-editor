@@ -456,3 +456,27 @@ Ungemergt, uncommittet, nicht deployt. Tests: `test/engine.py` (Chromium, 31 Pr�
 - Weiter offen: Moodle-Einbindung, Tests auf echten Schulgeräten (Safari, Chromebook), ein erster Aufgaben-Durchlauf mit einer Klasse.
 - Bekannt: Firefox meldet in `test/run.py` und `test/assist.py` „uncaught exception: undefined“ aus `pyodide.asm.js` (schon vor diesem Release).
 
+### Offline-Desktop, vollständige Offline-Spiegelung und Bastelwerkzeuge (2026-11-29)
+
+Umgesetzt und getestet (Vitest 601 Tests, Typprüfung und `npm run build:offline` erfolgreich):
+- **Voll offline ohne PyPI-Erstzugriff:** `npm run selfhost -- --miniworlds` spiegelt die miniworlds-Versionsliste
+  und alle 40 installierbaren Wheels (4.0.0.0–4.4.0.18) nach `dist/` und setzt `miniworldsIndex` in `config.json`.
+  `versions.ts`, `Catalog`, Welt-Worker und Hilfe-Worker lesen den lokalen Index; beide Worker übergeben die
+  aufgelöste Wheel-URL an micropip (`src/runtime/wheel.ts`). Der Service Worker cached `wheels/` und die Indexdatei.
+  Eine fremde Index-Adresse wird vom Config-Reader abgewiesen.
+- **Electron-App** (`electron/`, `docs/electron.md`): derselbe Build, in einem Fenster von einem lokalen Server auf
+  `127.0.0.1` (kein `file://`: Service Worker, OPFS und `input()` brauchen einen sicheren Ursprung). Node-Integration
+  aus, CSP gesetzt, externe Links im Standardbrowser. `npm run electron:dev` startet, `npm run electron:pack`
+  erzeugt NSIS/Portable, dmg und AppImage/deb. **Echt auf Windows/macOS/Linux noch nicht ausprobiert** (hier nur Linux).
+- **Bastelwerkzeuge:** selbst erzeugte, rechtefreie Soundbibliothek (8 Klänge, WAV im Projekt, Menü „＋ Ton“ im
+  Editor mit Vorschau), vorhandene Bilder lassen sich im Pixel-Editor weiterbearbeiten (nächste Palette-Farbe,
+  16/32 Raster), QR-Code des geteilten Spiels ist als PNG speicherbar.
+- **Mixer nachgezogen:** `Channel.get_pos()/set_pos()` und `music.get_pos()/set_pos()` (und `rewind()`) arbeiten jetzt;
+  die Seite springt per Web Audio an die neue Stelle, die Laufzeit führt die Position locally (wie schon `get_busy`).
+- **Moodle:** Code-Seite (`#lti=`, `BackendProjects.claimExternal`, LTI-Dienst und Backend-Route) ist fertig. Die
+  verbleibende Abnahme braucht echte Zugriffe: Moodle-Werkzeug registrieren, Vorlagencode mit `moodle_link`,
+  Zwei-Konten-Test und Lehrkraft-Launch — Checkliste in `docs/lti.md` Abschnitt 9.7. Der veraltete Hinweis in
+  `docs/deploy.md` zum iframe wurde korrigiert.
+
+Weiter offen: Moodle-Abnahme mit einer Klasse, Electron-Pakete auf echten Geräten, S6 (Safari/Chromebook), Debugging.
+

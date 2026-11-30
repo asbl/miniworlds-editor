@@ -9,12 +9,16 @@ npm test           # Unit-Tests (Vitest)
 npm run build      # Typecheck + Produktions-Build nach dist/ (inkl. Service Worker)
 npm run size       # Größenbudget prüfen (Shell ≤ 2 MB gzip, Hintergrund-WASM ≤ 5 MB gzip)
 npm run selfhost   # Pyodide nach dist/pyodide/ legen (Schulnetze ohne CDN)
+npm run build:offline  # zusätzlich miniworlds-Wheels + Versionsliste spiegeln (komplett offline)
+npm run electron:install   # einmalig: Electron in electron/ installieren
+npm run electron:dev       # Offline-Build bauen und Desktop-Fenster öffnen
+npm run electron:pack      # Installer für Windows/macOS/Linux nach dist-electron/
 ```
 
-Weiterführend: [Veröffentlichen, Offline, config.json](docs/deploy.md) · [Einbetten in Moodle per postMessage](docs/embed.md) · [Start aus Moodle per LTI 1.3](docs/lti.md) · [Gemeinsam arbeiten (Relay)](docs/collab.md).
+Weiterführend: [Veröffentlichen, Offline, config.json](docs/deploy.md) · [Offline-Desktop-App](docs/electron.md) · [Einbetten in Moodle per postMessage](docs/embed.md) · [Start aus Moodle per LTI 1.3](docs/lti.md) · [Gemeinsam arbeiten (Relay)](docs/collab.md).
 
 Browsertests (brauchen Netz für Pyodide und PyPI; Python mit Playwright): `npm run build`, dann
-- gegen `npx vite preview --port 4173`: Editor-Kern `test/smoke.py`, Python-Laufzeit `test/run.py`, miniworlds-Ansicht `test/miniworlds.py`, Vorlagen und Bilder `test/templates.py`, Editor-Hilfen `test/assist.py`, schmale Bildschirme `test/responsive.py`, Verlauf `test/history.py`, Welt in Fenster/Vollbild/Tab `test/world.py`, `input()` `test/input.py`, Links für Aufgaben `test/launch.py`, Ton `test/sound.py`, Klasse umbenennen `test/rename.py`, Content-Security-Policy `test/csp.py`, Speicher (Linux) `test/memory.py`, Barrierefreiheit (axe) `test/a11y.py`, Angebot des Experimentiermodus `test/experiment.py`, Hilfen für Schüler (Fehlerkarte, Ideen und Tipps, Weltbild) `test/help.py`;
+- gegen `npx vite preview --port 4173`: Editor-Kern `test/smoke.py`, Python-Laufzeit `test/run.py`, miniworlds-Ansicht `test/miniworlds.py`, Vorlagen und Bilder `test/templates.py`, Editor-Hilfen `test/assist.py`, schmale Bildschirme `test/responsive.py`, Verlauf `test/history.py`, Welt in Fenster/Vollbild/Tab `test/world.py`, `input()` `test/input.py`, Links für Aufgaben `test/launch.py`, Ton `test/sound.py`, Klasse umbenennen `test/rename.py`, Startdatei ohne main.py wählen `test/entry.py`, Content-Security-Policy `test/csp.py`, Speicher (Linux) `test/memory.py`, Barrierefreiheit (axe) `test/a11y.py`, Angebot des Experimentiermodus `test/experiment.py`, Hilfen für Schüler (Fehlerkarte, Ideen und Tipps, Weltbild) `test/help.py`;
 - mit eigenem Server (kein Preview nötig): PWA und Offline `test/pwa.py`, Einbetten `test/embed.py`, Selbst-Hosting `test/selfhost.py`.
 
 Aufruf: `python test/<name>.py [chromium|firefox]`. Die CI (`.github/workflows/ci.yml`) führt Unit-Tests, Build, Größenbudget und alle Browsertests in Chromium aus.

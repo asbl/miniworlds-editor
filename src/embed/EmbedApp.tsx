@@ -40,9 +40,9 @@ interface Props {
  * the visitor and must stay out of reach of the embedding page); the page loads and fetches it through `EmbedBridge`.
  */
 export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, language: injectedLanguage, win }: Props) {
-  const runner = useMemo(() => injected ?? createBrowserRunner(config.pyodideBase), [injected, config.pyodideBase])
-  const language = useMemo(() => injectedLanguage ?? createBrowserLanguageService(config.pyodideBase, isLowMemory(config.lowMemory)), [injectedLanguage, config.pyodideBase, config.lowMemory])
-  const catalog = useMemo(() => injectedCatalog ?? new Catalog(browserKeyValue()), [injectedCatalog])
+  const runner = useMemo(() => injected ?? createBrowserRunner(config.pyodideBase, config.miniworldsIndex), [injected, config.pyodideBase, config.miniworldsIndex])
+  const language = useMemo(() => injectedLanguage ?? createBrowserLanguageService(config.pyodideBase, isLowMemory(config.lowMemory), config.miniworldsIndex), [injectedLanguage, config.pyodideBase, config.lowMemory, config.miniworldsIndex])
+  const catalog = useMemo(() => injectedCatalog ?? new Catalog(browserKeyValue(), undefined, config.miniworldsIndex), [injectedCatalog, config.miniworldsIndex])
   const lang = useLang()
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [revision, setRevision] = useState(0)

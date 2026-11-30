@@ -8,12 +8,14 @@ export type AudioMessage =
   | { op: 'stop'; id: number }
   | { op: 'pause'; id: number }
   | { op: 'unpause'; id: number }
+  | { op: 'seek'; id: number; seconds: number }
   | { op: 'volume'; id: number; volume: number }
   | { op: 'stop-all' }
   | { op: 'music-play'; key: string; loops: number; volume: number; start: number; fadeMs?: number }
   | { op: 'music-stop' }
   | { op: 'music-pause' }
   | { op: 'music-unpause' }
+  | { op: 'music-seek'; seconds: number }
   | { op: 'music-volume'; volume: number }
 
 /** What the runner needs from the page's audio. */
@@ -128,6 +130,28 @@ class Voice {
     this.start(this.offset)
   }
 
+  /** Position in milliseconds, as pygame's `get_pos` reports it. */
+  get position(): number {
+    const played = this.paused ? 0 : this.ctx.currentTime - this.startedAt
+    return Math.max(0, (this.offset + played) * 1000)
+  }
+
+  /** Restart at `seconds` (pygame's `set_pos` takes milliseconds; the caller converts). */
+  seek(seconds: number): void {
+    const target = Math.max(0, seconds)
+    if (this.paused) {
+      this.offset = target
+      return
+    }
+    const source = this.source
+    this.source = null
+    if (source) {
+      source.onended = null
+      source.stop()
+    }
+    this.start(target)
+  }
+
   setVolume(volume: number): void {
     this.gain.gain.value = Math.max(0, Math.min(1, volume))
   }
@@ -202,6 +226,12 @@ export class WebAudioEngine implements AudioSink {
       case 'unpause':
         this.voices.get(message.id)?.unpause()
         break
+      case 'seek':
+        this.voices.get(message.id)?.seek(message.seconds)
+        break
+      case 'music-seek':
+        this.music?.seek(message.seconds)
+        break
       case 'volume':
         this.voices.get(message.id)?.setVolume(message.volume)
         break
@@ -239,6 +269,11 @@ export class WebAudioEngine implements AudioSink {
         this.music?.setVolume(message.volume)
         break
     }
+  }
+
+  /** Program-side position query; -1 when nothing is playing (matches pygame). */
+  position(id: number | 'music'): number {
+    return id === 'music' ? (this.music?.position ?? -1) : (this.voices.get(id)?.position ?? -1)
   }
 
   reset(): void {

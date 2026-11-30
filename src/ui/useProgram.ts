@@ -11,7 +11,7 @@ import type { RunResult, Runner, RuntimeConfig } from '../runtime/runner'
 import { errorNote, type ErrorNote } from '../runtime/explain'
 import { errorLocation, type TraceLocation } from '../runtime/traceback'
 import type { Fs } from '../workspace'
-import { infoDialog } from './dialogs'
+import { infoDialog, openDialog } from './dialogs'
 import type { EditorHost } from './editorHost'
 import { useRunnerState } from './hooks'
 import type { Session } from './session'
@@ -37,6 +37,10 @@ interface Args {
   /** `miniworlds` starts the world paused under the ScenarioHost; `program` runs it like a normal program. */
   mode: 'program' | 'miniworlds'
   refresh: () => Promise<void>
+  /** Persist a newly chosen start file (no main.py): project.toml, or browser storage for single-file projects. */
+  setEntry?: (entry: string) => Promise<void>
+  /** Reads the project's stored settings now (the run uses these, so it never starts with stale or default values). */
+  freshSettings?: () => Promise<ProjectSettings>
   /** The program ended without an error: remember this state as one that worked. */
   onWorked?: (texts: Record<string, string>) => void
   /** After an error: put the project back to the last state that worked (null when there is none or nothing differs). */
@@ -44,7 +48,7 @@ interface Args {
 }
 
 /** Run/stop a project, show where it failed, write back files the program created. */
-export function useProgram({ runner, catalog, fs, session, host, settings, settingsLoaded, mode, refresh, onWorked, restorePoint }: Args) {
+export function useProgram({ runner, catalog, fs, session, host, settings, settingsLoaded, mode, refresh, setEntry, freshSettings, onWorked, restorePoint }: Args) {
   const state = useRunnerState(runner)
   const [launching, setLaunching] = useState(false)
   const config = useRef<RuntimeConfig>({ miniworlds: null, packages: [] })
@@ -94,21 +98,66 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
     [fs, session, refresh],
   )
 
+  /** The file "Run" executes: the configured entry, main.py when the entry is gone, or the user's choice when there is no main.py. */
+  const resolveEntry = useCallback(
+    async (entries: readonly { path: string }[], configured: string): Promise<string | null> => {
+      if (entries.some((e) => e.path === configured)) return configured
+      if (entries.some((e) => e.path === ENTRY_DEFAULT)) {
+        if (configured !== ENTRY_DEFAULT) await setEntry?.(ENTRY_DEFAULT) // the chosen file came back as main.py: remember that
+        return ENTRY_DEFAULT
+      }
+      const python = entries
+        .filter((e) => e.path.endsWith('.py'))
+        .map((e) => e.path)
+        .sort()
+      if (python.length === 0) {
+        await infoDialog(t('dialog.error'), t('run.noEntry', { entry: ENTRY_DEFAULT }))
+        return null
+      }
+      // A single Python file leaves nothing to choose; more than one: ask which one starts the program.
+      if (python.length === 1) {
+        await setEntry?.(python[0] as string)
+        return python[0] as string
+      }
+      const values = await openDialog({
+        title: t('run.entry.title'),
+        message: t('run.entry.message'),
+        fields: [
+          {
+            kind: 'radio',
+            key: 'entry',
+            label: t('run.entry.label'),
+            initial: python[0] as string,
+            options: python.map((path) => ({ value: path, label: path })),
+          },
+        ],
+        submit: 'run.run',
+      })
+      const chosen = typeof values?.entry === 'string' && values.entry !== '' ? values.entry : null
+      if (!chosen) return null // cancelled: nothing runs
+      await setEntry?.(chosen)
+      return chosen
+    },
+    [setEntry],
+  )
+
   const run = useCallback(async () => {
     if (!session || launching) return
     setLaunching(true)
     try {
       await session.saveAll()
       host.current?.clearErrors()
-      const entry = ENTRY_DEFAULT
+      // the stored settings decide what runs; read them now, never start with stale or default values
+      const fresh = await (freshSettings ? freshSettings() : Promise.resolve(settings))
       const entries = (await fs.list()).filter((e) => e.kind === 'file')
-      if (!entries.some((e) => e.path === entry)) return void (await infoDialog(t('dialog.error'), t('run.noEntry', { entry })))
+      const entry = await resolveEntry(entries, fresh.entry)
+      if (!entry) return
       const files: Record<string, Uint8Array> = {}
       for (const e of entries) files[e.path] = await fs.readBytes(e.path)
       // what is about to run (not what is in the editor when it ends: that may have been edited meanwhile)
       const sent = Object.fromEntries(Object.entries(files).filter(([path]) => isProgramText(path)).map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
       await catalogReady(catalog)
-      config.current = await runtimeConfig(settings, catalog, fs)
+      config.current = await runtimeConfig(fresh, catalog, fs)
       const running = runner.run(files, entry, config.current, { scenario: mode === 'miniworlds' })
       runner.canvas.focus()
       const result = await running
@@ -128,7 +177,7 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
     } finally {
       setLaunching(false)
     }
-  }, [session, launching, fs, catalog, settings, runner, host, mode, applyChanges, jumpTo, onWorked, restorePoint])
+  }, [session, launching, fs, catalog, settings, freshSettings, runner, host, mode, applyChanges, jumpTo, resolveEntry, onWorked, restorePoint])
 
   const stop = useCallback(async () => {
     const changes = await runner.stop()

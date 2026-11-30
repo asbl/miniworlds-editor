@@ -17,6 +17,20 @@ export function qrModules(text: string): boolean[][] | null {
   }
 }
 
+/** The QR code as PNG bytes, for "save as image" (white background, quiet zone, crisp squares). */
+export async function qrPng(modules: boolean[][], scale = 10): Promise<Uint8Array> {
+  const quiet = 4
+  const size = (modules.length + quiet * 2) * scale
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const g = canvas.getContext('2d') as CanvasRenderingContext2D
+  g.fillStyle = '#ffffff'
+  g.fillRect(0, 0, size, size)
+  g.fillStyle = '#000000'
+  modules.forEach((row, y) => row.forEach((dark, x) => dark && g.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale)))
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? void blob.arrayBuffer().then((b) => resolve(new Uint8Array(b))) : reject(new Error('toBlob failed'))), 'image/png'))
+}
+
 /** SVG markup with a quiet zone of 4 squares around the code (the standard asks for it). */
 export function qrSvg(modules: boolean[][]): string {
   const n = modules.length

@@ -1,6 +1,7 @@
 import { deflateSync, Inflate } from 'fflate'
 import { decodeContent, encodeFile, type FileContent } from '../embed/protocol'
 import type { Provenance } from '../miniworlds/provenance'
+import { ENTRY_DEFAULT } from '../project/manifest'
 import { isImagePath } from '../project/search'
 import { MAX_ZIP_BYTES, MAX_ZIP_FILES } from '../project/zip'
 import { normalizePath } from '../workspace/types'
@@ -18,6 +19,8 @@ export interface SharePayload {
   name: string
   miniworlds: string | null
   packages: string[]
+  /** The start file the play page runs (main.py unless the project chose another one). */
+  entry: string
   files: Record<string, FileContent>
   /** Library pictures, to be drawn again: file path and library id. */
   library: { path: string; id: string }[]
@@ -59,6 +62,7 @@ export interface BuildOptions {
   name: string
   miniworlds: string | null
   packages: string[]
+  entry: string
   files: Record<string, Uint8Array>
   provenance: Provenance
   libraryIds: ReadonlySet<string>
@@ -80,6 +84,7 @@ export function buildPayload(o: BuildOptions): SharePayload {
     name: o.name,
     miniworlds: o.miniworlds,
     packages: o.packages,
+    entry: o.entry,
     files,
     library,
     withheld,
@@ -178,11 +183,19 @@ export function decodePayload(hash: string): SharePayload {
         return path && str(item?.id) ? [{ path, id: str(item.id) }] : []
       })
     : []
+  // The start file: old links (made before it travelled along) have none and run main.py.
+  let entry = str(r.entry) || ENTRY_DEFAULT
+  try {
+    entry = normalizePath(entry)
+  } catch {
+    entry = ENTRY_DEFAULT
+  }
   return {
     v: 1,
     name: str(r.name) || 'Spiel',
     miniworlds: str(r.miniworlds, 40) || null,
     packages: Array.isArray(r.packages) ? r.packages.filter((p): p is string => typeof p === 'string' && p.length <= 100).slice(0, 20) : [],
+    entry,
     files,
     library,
     withheld: imagePaths(r.withheld),

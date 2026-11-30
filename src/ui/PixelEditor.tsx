@@ -20,13 +20,50 @@ export function gridToPng(grid: PixelGrid): Promise<Uint8Array> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? void blob.arrayBuffer().then((b) => resolve(new Uint8Array(b))) : reject(new Error('toBlob failed'))), 'image/png'))
 }
 
+/** Reads an existing PNG into an editable grid: nearest palette colour, transparent pixels stay empty. */
+export async function gridFromPng(png: Uint8Array, size = 16): Promise<PixelGrid> {
+  const bitmap = await createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }))
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = size
+    const g = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
+    g.imageSmoothingEnabled = false
+    g.drawImage(bitmap, 0, 0, size, size)
+    const pixels = g.getImageData(0, 0, size, size).data
+    const cells: Cell[] = []
+    for (let i = 0; i < size * size; i++) {
+      const at = i * 4
+      if ((pixels[at + 3] ?? 0) < 32) {
+        cells.push(null)
+        continue
+      }
+      const r = pixels[at] ?? 0
+      const gi = pixels[at + 1] ?? 0
+      const b = pixels[at + 2] ?? 0
+      let best = PALETTE[0] as string
+      let distance = Infinity
+      for (const color of PALETTE) {
+        const cr = parseInt(color.slice(1, 3), 16)
+        const cg = parseInt(color.slice(3, 5), 16)
+        const cb = parseInt(color.slice(5, 7), 16)
+        const d = (r - cr) ** 2 + (gi - cg) ** 2 + (b - cb) ** 2
+        if (d < distance) { distance = d; best = color }
+      }
+      cells.push(best)
+    }
+    return new PixelGrid(size, cells)
+  } finally {
+    bitmap.close()
+  }
+}
+
 /** A small drawing tool for actor pictures: 16×16 or 32×32 squares, 16 colours, pencil, eraser, bucket, undo. */
-export function PixelEditor({ onSave, onClose }: { onSave: (png: Uint8Array) => void; onClose: () => void }) {
+export function PixelEditor({ onSave, onClose, initial, titleKey = 'draw.title' }: { onSave: (png: Uint8Array) => void; onClose: () => void; initial?: PixelGrid; titleKey?: 'draw.title' | 'draw.editTitle' }) {
   useLang()
   const ref = useRef<HTMLDialogElement>(null)
   const view = useRef<HTMLCanvasElement>(null)
-  const [size, setSize] = useState(16)
-  const [grid, setGrid] = useState(() => new PixelGrid(16))
+  const [size, setSize] = useState(initial?.size ?? 16)
+  const [grid, setGrid] = useState(() => initial ?? new PixelGrid(16))
   const [tool, setTool] = useState<Tool>('pencil')
   const [color, setColor] = useState(PALETTE[4] as string)
   const [, redraw] = useState(0)
@@ -71,7 +108,7 @@ export function PixelEditor({ onSave, onClose }: { onSave: (png: Uint8Array) => 
   return (
     <dialog ref={ref} class="dialog pixel-dialog" onCancel={(e) => (e.preventDefault(), onClose())}>
       <div class="dialog-body">
-        <h2>{t('draw.title')}</h2>
+        <h2>{t(titleKey)}</h2>
         <div class="pixel-tools" role="toolbar" aria-label={t('draw.tools')}>
           {(['pencil', 'eraser', 'fill'] as Tool[]).map((name) => (
             <button type="button" key={name} aria-pressed={tool === name} onClick={() => setTool(name)}>

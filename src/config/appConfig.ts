@@ -29,11 +29,16 @@ export interface AppConfig {
   collabUrl: string | null
   /** Optional classroom storage. null keeps the static editor entirely independent. */
   backendUrl: string | null
+  /**
+   * Same-origin copy of PyPI's miniworlds project JSON (written by `npm run selfhost -- --miniworlds`).
+   * When present, versions and wheels come from this file instead of pypi.org, so a fresh browser works offline.
+   */
+  miniworldsIndex: string | null
   /** Minutes without input after which a server project is saved and signed out (0 = never). */
   autoSignOutMinutes: number
 }
 
-export const DEFAULT_CONFIG: AppConfig = { pyodideBase: PYODIDE_BASE, imprint: 'Example Operator\nExample Street 1\n12345 Example City\ncontact@example.org', links: [], embedOrigins: [], lowMemory: 'auto', collabUrl: null, backendUrl: null, autoSignOutMinutes: 30 }
+export const DEFAULT_CONFIG: AppConfig = { pyodideBase: PYODIDE_BASE, imprint: 'Example Operator\nExample Street 1\n12345 Example City\ncontact@example.org', links: [], embedOrigins: [], lowMemory: 'auto', collabUrl: null, backendUrl: null, miniworldsIndex: null, autoSignOutMinutes: 30 }
 
 const isHttpUrl = (value: string): boolean => /^https?:\/\//i.test(value)
 
@@ -81,6 +86,15 @@ export function parseAppConfig(raw: unknown, page: string): AppConfig {
         config.backendUrl = url.href.replace(/\/+$/, '')
       }
     } catch { /* invalid addresses disable remote storage */ }
+  }
+  if (typeof r.miniworldsIndex === 'string' && r.miniworldsIndex.trim()) {
+    // only a same-origin address: an operator's mirror must not be replaced by a foreign file
+    try {
+      const url = new URL(r.miniworldsIndex.trim(), page)
+      if (url.origin === new URL(page).origin && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
+        config.miniworldsIndex = url.href
+      }
+    } catch { /* keep the public index */ }
   }
   if (typeof r.autoSignOutMinutes === 'number' && Number.isFinite(r.autoSignOutMinutes)) config.autoSignOutMinutes = Math.min(1440, Math.max(0, r.autoSignOutMinutes))
   if (typeof r.collabUrl === 'string' && r.collabUrl.trim()) config.collabUrl = collabAddress(r.collabUrl.trim(), page)

@@ -29,6 +29,12 @@ describe('app config', () => {
       { label: 'Rel', url: 'https://example.org/blocks/' },
     ])
   })
+  it('accepts only a same-origin miniworlds index', () => {
+    expect(parseAppConfig({}, PAGE).miniworldsIndex).toBeNull()
+    expect(parseAppConfig({ miniworldsIndex: './pypi-miniworlds.json' }, PAGE).miniworldsIndex).toBe('https://example.org/editor/pypi-miniworlds.json')
+    expect(parseAppConfig({ miniworldsIndex: 'https://other.example/index.json' }, PAGE).miniworldsIndex).toBeNull()
+    expect(parseAppConfig({ miniworldsIndex: 'javascript:alert(1)' }, PAGE).miniworldsIndex).toBeNull()
+  })
   it('reads lowMemory as auto or a boolean', () => {
     expect(parseAppConfig({}, PAGE).lowMemory).toBe('auto')
     expect(parseAppConfig({ lowMemory: true }, PAGE).lowMemory).toBe(true)

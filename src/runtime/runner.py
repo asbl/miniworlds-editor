@@ -62,6 +62,12 @@ class _Silent:
     def get_num_channels(self):
         return 0
 
+    def get_pos(self):
+        return -1
+
+    def set_pos(self, pos):
+        pass
+
 
 def _silence_audio(pygame):
     mixer = pygame.mixer
@@ -141,6 +147,7 @@ class _Stdin:
 _audio_sent = set()
 _audio_ids = iter(range(1, 1 << 30))
 _channels = {}  # id -> end time (monotonic seconds; inf = until stopped)
+_positions = {}  # id -> {"offset": seconds, "started": monotonic, "paused": bool} for get_pos/set_pos
 
 
 def _send_audio(message, data=None):
@@ -199,17 +206,47 @@ class _Channel:
         self._sound = sound
         self._volume = sound._volume
         _channels[self.id] = _ends(sound._length, loops)
+        _positions[self.id] = {"offset": 0.0, "started": time.monotonic(), "paused": False}
         _send_audio({"op": "play", "key": sound._key, "id": self.id, "loops": loops, "volume": self._volume, "fadeMs": fade_ms})
 
     def stop(self):
         _channels.pop(self.id, None)
+        _positions.pop(self.id, None)
         _send_audio({"op": "stop", "id": self.id})
 
     def pause(self):
+        state = _positions.get(self.id)
+        if state:
+            state["offset"] = self.get_pos() / 1000.0
+            state["paused"] = True
+            state["paused_at"] = time.monotonic()
         _send_audio({"op": "pause", "id": self.id})
 
     def unpause(self):
+        state = _positions.get(self.id)
+        if state and state["paused"]:
+            now = time.monotonic()
+            if self.id in _channels and _channels[self.id] != float("inf"):
+                _channels[self.id] += now - state.get("paused_at", now)
+            state["started"] = now
+            state["paused"] = False
         _send_audio({"op": "unpause", "id": self.id})
+
+    def get_pos(self):
+        """Milliseconds since the start, as pygame.mixer.Channel.get_pos reports them."""
+        state = _positions.get(self.id)
+        if not state:
+            return 0
+        played = 0.0 if state["paused"] else time.monotonic() - state["started"]
+        return int(max(0.0, state["offset"] + played) * 1000)
+
+    def set_pos(self, pos):
+        """Seek. The page restarts the voice at the new offset; local time follows it."""
+        seconds = max(0.0, float(pos) / 1000.0)
+        state = _positions.setdefault(self.id, {"offset": 0.0, "started": time.monotonic(), "paused": False})
+        state["offset"] = seconds
+        state["started"] = time.monotonic()
+        _send_audio({"op": "seek", "id": self.id, "seconds": seconds})
 
     def fadeout(self, time):
         self.stop()
@@ -283,6 +320,10 @@ class _Music:
         self._length = 0.0
         self._volume = 1.0
         self._end = 0.0
+        self._offset = 0.0
+        self._start = 0.0
+        self._paused = False
+        self._paused_at = 0.0
 
     def load(self, filename, namehint=""):
         data = _read_audio(filename)
@@ -299,29 +340,53 @@ class _Music:
         if self._key is None:
             raise pygame.error("music not loaded")
         self._end = _ends(self._length, loops)
+        self._offset = max(0.0, float(start))
+        self._start = time.monotonic()
+        self._paused = False
         _send_audio({"op": "music-play", "key": self._key, "loops": loops, "volume": self._volume, "start": start, "fadeMs": fade_ms})
 
     def stop(self):
         self._end = 0.0
+        self._offset = 0.0
         _send_audio({"op": "music-stop"})
 
     def pause(self):
+        if self._end > time.monotonic():
+            self._offset = self.get_pos() / 1000.0
+            self._paused = True
+            self._paused_at = time.monotonic()
         _send_audio({"op": "music-pause"})
 
     def unpause(self):
+        if self._paused:
+            now = time.monotonic()
+            if self._end > 0:
+                self._end += now - self._paused_at
+            self._start = now
+            self._paused = False
         _send_audio({"op": "music-unpause"})
 
     def fadeout(self, time):
         self.stop()
 
     def rewind(self):
-        pass
+        self.set_pos(0)
 
     def set_pos(self, pos):
-        pass
+        seconds = max(0.0, float(pos) / 1000.0)
+        self._offset = seconds
+        self._start = time.monotonic()
+        # Only WAV has a known length here. For MP3/OGG `_ends()` returned infinity; shortening that
+        # to "now" would make get_busy()/get_pos() report a stopped track although the page still plays.
+        if self._length > 0 and self._end != float("inf"):
+            self._end = self._start + max(0.0, self._length - seconds)
+        _send_audio({"op": "music-seek", "seconds": seconds})
 
     def get_pos(self):
-        return -1
+        if self._end <= time.monotonic():
+            return -1
+        played = 0.0 if self._paused else time.monotonic() - self._start
+        return int(max(0.0, self._offset + played) * 1000)
 
     def queue(self, filename, namehint="", loops=0):
         pass
@@ -337,6 +402,12 @@ class _Music:
         return self._end > time.monotonic()
 
 
+def _stop_all_audio():
+    _channels.clear()
+    _positions.clear()
+    _send_audio({"op": "stop-all"})
+
+
 def _remote_audio(pygame):
     """pygame.mixer for a worker without sound: calls go to the page, which plays them (see audio.ts)."""
     mixer = pygame.mixer
@@ -348,7 +419,7 @@ def _remote_audio(pygame):
     mixer.Sound = _Sound
     mixer.Channel = lambda *a, **k: _Channel()
     mixer.find_channel = lambda *a, **k: _Channel()
-    mixer.stop = lambda: _send_audio({"op": "stop-all"})
+    mixer.stop = _stop_all_audio
     mixer.fadeout = lambda time: mixer.stop()
     mixer.pause = lambda: None
     mixer.unpause = lambda: None
@@ -358,6 +429,7 @@ def _remote_audio(pygame):
 def reset_audio():
     """A new program starts: sounds of the last one are gone, and the page forgets nothing it still has decoded."""
     _channels.clear()
+    _positions.clear()
 
 
 def setup(has_audio, remote_audio=False):

@@ -72,27 +72,30 @@ describe('project settings', () => {
   it('round-trips through project.toml and keeps name and entry', async () => {
     const fs = new MemoryFs()
     await createProject(fs, spec)
-    await saveSettings(fs, 'project', 'Demo', store(), { miniworlds: '4.4.0.16', packages: ['requests'] })
-    expect(await loadSettings(fs, 'project', 'Demo', store())).toEqual({ miniworlds: '4.4.0.16', packages: ['requests'] })
+    await saveSettings(fs, 'project', 'Demo', store(), { miniworlds: '4.4.0.16', packages: ['requests'], entry: 'main.py' })
+    expect(await loadSettings(fs, 'project', 'Demo', store())).toEqual({ miniworlds: '4.4.0.16', packages: ['requests'], entry: 'main.py' })
     expect(await fs.read('project.toml')).toContain('name = "Demo"')
+    await saveSettings(fs, 'project', 'Demo', store(), { miniworlds: '4.4.0.16', packages: ['requests'], entry: 'start.py' })
+    expect(await loadSettings(fs, 'project', 'Demo', store())).toEqual({ miniworlds: '4.4.0.16', packages: ['requests'], entry: 'start.py' })
+    expect(await fs.read('project.toml')).toContain('entry = "start.py"')
   })
   it('keeps single-file projects free of project.toml', async () => {
     const fs = new MemoryFs()
     await createProject(fs, { ...spec, kind: 'legacy' })
     const kv = store()
-    await saveSettings(fs, 'legacy', 'Alt', kv, { miniworlds: '4.3.0.1', packages: [] })
+    await saveSettings(fs, 'legacy', 'Alt', kv, { miniworlds: '4.3.0.1', packages: [], entry: 'main.py' })
     expect(await fs.exists('project.toml')).toBe(false)
-    expect(await loadSettings(fs, 'legacy', 'Alt', kv)).toEqual({ miniworlds: '4.3.0.1', packages: [] })
-    expect(await loadSettings(fs, 'legacy', 'Other', kv)).toEqual({ miniworlds: null, packages: [] })
+    expect(await loadSettings(fs, 'legacy', 'Alt', kv)).toEqual({ miniworlds: '4.3.0.1', packages: [], entry: 'main.py' })
+    expect(await loadSettings(fs, 'legacy', 'Other', kv)).toEqual({ miniworlds: null, packages: [], entry: 'main.py' })
   })
   it('survives a broken project.toml and corrupt stored JSON', async () => {
     const fs = new MemoryFs()
     await fs.write('project.toml', 'this is = = not toml')
-    expect(await loadSettings(fs, 'project', 'X', store())).toEqual({ miniworlds: null, packages: [] })
+    expect(await loadSettings(fs, 'project', 'X', store())).toEqual({ miniworlds: null, packages: [], entry: 'main.py' })
     const kv = store()
     kv.set('miniworlds-editor.settings.X', '{nope')
-    expect(await loadSettings(fs, 'legacy', 'X', kv)).toEqual({ miniworlds: null, packages: [] })
-    await saveSettings(fs, 'project', 'X', store(), { miniworlds: null, packages: [] }) // rewrites broken file
+    expect(await loadSettings(fs, 'legacy', 'X', kv)).toEqual({ miniworlds: null, packages: [], entry: 'main.py' })
+    await saveSettings(fs, 'project', 'X', store(), { miniworlds: null, packages: [], entry: 'main.py' }) // rewrites broken file
     expect(await fs.read('project.toml')).toContain('name = "X"')
   })
   it('cleans requirement lists', () => {
