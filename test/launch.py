@@ -55,13 +55,18 @@ with sync_playwright() as p:
     page.wait_for_selector(".cm-content")
     check("but not remembered", eventually(lambda: "Projekt:" in page.inner_text(".topbar"), 10000), page.inner_text(".topbar"))
 
-    # ---- ZIP link: asks first
+    # ---- ZIP link: a program that is open is offered for export first, then the link asks
     page.goto(URL + "?zip=https://aufgaben.example/a1.zip&name=Hausaufgabe")
+    check("the open program is offered for export first", eventually(lambda: "ZIP exportieren" in page.inner_text("dialog[open]"), 20000))
+    check("the warning is styled as a warning", page.locator("dialog[open] .dialog-message.warning").count() == 1)
+    page.locator("dialog[open]").get_by_role("button", name="Ohne Export fortfahren").click()
     check("the link asks before it loads from another site", eventually(lambda: "aufgaben.example" in page.inner_text("dialog[open]"), 20000))
     page.locator("dialog[open]").get_by_role("button", name="Abbrechen").click()
     page.wait_for_selector("dialog[open]", state="detached")
     check("declining makes no project", "Hausaufgabe" not in " ".join(projects(page)))
     page.goto(URL + "?zip=https://aufgaben.example/a1.zip&name=Hausaufgabe")
+    page.wait_for_selector("dialog[open]")
+    page.locator("dialog[open]").get_by_role("button", name="Ohne Export fortfahren").click()
     page.wait_for_selector("dialog[open]")
     page.locator("dialog[open]").get_by_role("button", name="OK").click()
     page.wait_for_selector("dialog[open]")  # "2 Dateien importiert"
@@ -71,6 +76,8 @@ with sync_playwright() as p:
     page.locator(".tree .row-main", has_text="main.py").click()
     check("with its files", eventually(lambda: "aus dem Link" in page.inner_text(".cm-content"), 10000))
     page.goto(URL + "?zip=https://aufgaben.example/kaputt.zip")
+    page.wait_for_selector("dialog[open]")
+    page.locator("dialog[open]").get_by_role("button", name="Ohne Export fortfahren").click()
     page.wait_for_selector("dialog[open]")
     page.locator("dialog[open]").get_by_role("button", name="OK").click()
     check("a failing download is explained", eventually(lambda: "konnte nicht geladen werden" in page.inner_text("dialog[open]"), 10000))

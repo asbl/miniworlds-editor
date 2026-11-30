@@ -186,6 +186,9 @@ input[type=text], input[type=search], select {
 .python-version { display: grid; gap: 6px; }
 .python-version select { width: 100%; min-width: 0; }
 .dialog-buttons .danger { background: var(--danger-bg); border-color: var(--danger-bg); color: var(--danger-fg); }
+.dialog.warning { border-color: #d6a448; }
+.dialog-message.warning { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 10px; padding: 10px 12px; border: 1px solid #d6a448; border-left: 4px solid #d6a448; border-radius: 4px; background: color-mix(in srgb, #d6a448 14%, var(--bg)); color: var(--fg); }
+.warning-sign { flex: none; }
 
 
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--bg); }

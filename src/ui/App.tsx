@@ -112,6 +112,8 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   const [overlay, setOverlay] = useState<'welcome' | 'import' | null>(null)
   /** The project made for a first visit; replaced when the visitor picks a template or imports a program. */
   const firstProject = useRef<string | null>(null)
+  /** The project made on a visit that a `?zip=`/`?template=` link started; replacing it does not ask about exporting. */
+  const launchStarter = useRef<string | null>(null)
   /** That project while the code dialog of a first visit is up (welcome card or `?project-code=1`): removed once a code is accepted. */
   const codeStarter = useRef<string | null>(null)
   /** The reminder that the project lives only on this device. */
@@ -371,6 +373,29 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       return show(name)
     }
     const address = new URL(launch.zip as string)
+    // A program that is still open in the editor gets replaced by the example: offer to export it first.
+    const currentName = nameRef.current
+    if (currentName && currentName !== launchStarter.current) {
+      const proceed = await openDialog({
+        title: t('launch.replaceTitle'),
+        message: t('launch.replace', { name: currentName }),
+        warning: true,
+        submit: 'launch.continue',
+        extra: [
+          {
+            label: t('launch.exportNow'),
+            finish: true,
+            onClick: () => {
+              void (async () => {
+                await flush.current?.()
+                await exportProjectZip(store, currentName)
+              })().catch(() => {})
+            },
+          },
+        ],
+      })
+      if (!proceed) return
+    }
     if (!(await confirmDialog(t('launch.title'), t('launch.confirm', { host: address.host }), false))) return
     let bytes: ArrayBuffer
     try {
@@ -414,7 +439,8 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
         await show(first)
         // somebody who has never been here: say what to do first (not for a link that brings its own task)
         if (joinCode) firstProject.current = first // replaced by the project of the room
-        else if (!launch && !hasSeenWelcome()) {
+        else if (launch) launchStarter.current = first // replaced by the task of the link
+        else if (!hasSeenWelcome()) {
           firstProject.current = first
           markWelcomeSeen()
           setOverlay('welcome')
