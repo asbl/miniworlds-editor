@@ -265,3 +265,26 @@ LTI-Dienst wechseln — **keine eigene Löschroutine nötig**. Bestehende Projek
 
 Vor dem Start zu klären: Domain des Dienstes; wem gehört das Bridging-Secret; ab welchem Datum das
 Schuljahrssalz wechselt (Vorschlag: 31.07., identisch mit `yearly_reset_point`).
+
+### 9.7 Abnahme in Moodle (Schritt E, noch offen)
+
+Der Code ist fertig; dieser Schritt braucht Zugriff auf die Moodle-Installation und auf die drei Dienste.
+Er ist bewusst **nicht** im Editor-Repository automatisiert worden (keine echten Konten, keine Tokens).
+
+1. **Werkzeug registrieren** (Site Administration → Externes Tool): Werkzeug-URL `https://lti.opencoding.de/lti/launch`,
+   Anmelde-URL `…/lti/login`, Keyset `…/jwks`, LTI 1.3. Keine Dienste anhaken. Name/E-Mail = nein.
+2. **Aktivität anlegen**: vorkonfiguriertes Werkzeug, benutzerdefinierter Parameter `link=<Vorlagencode>`,
+   Startcontainer „Neues Fenster“. Den CODE aus dem Lehrerbereich mit `access_mode=moodle_link` nehmen
+   (wiederverwendbar, nicht der Einweg-Code).
+3. **Mit zwei Testkonten prüfen** (je einmal, dann erneut):
+   - erster Launch legt genau ein Projekt an und zeigt den persönlichen Code einmalig;
+   - zweiter Launch öffnet **dasselbe** Projekt (leerer Editor wäre ein Fehler im `ExternalBinding`-Pfad);
+   - das zweite Konto bekommt ein eigenes Projekt;
+   - kein Name, keine E-Mail und kein `sub` steht in Logs, Datenbank oder URL (Fragment `#lti=` wird beim Start gelöscht).
+4. **Lehrkraft-Launch**: Rolle `Instructor` führt zur Hinweisseite, nicht in ein Schülerprojekt.
+5. **Fehlerfall**: abgelaufene Zusicherung oder fehlendes Backend → gewohnter Code-Dialog, keine weiße Seite.
+6. **Nach dem Test**: `compatibility.json` des Backends enthält `lti-bind` als Angebot; die drei Dienste
+   (Editor, Backend, LTI) laufen mit denselben Umgebungsvariablen für `LTI_BRIDGE_SECRET` und Schuljahressalz.
+
+Bis Schritt 7 („Echte Moodle-Registrierung, Probe mit einer Klasse“) erledigt ist, bleibt die verlässliche
+Alternative Stufe 0 (Code aus dem Profil oder per Moodle-Nachricht) und der direkte Weg `?project-code=1`.

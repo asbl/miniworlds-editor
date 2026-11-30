@@ -37,6 +37,7 @@ export class Catalog {
   constructor(
     private store: KeyValue,
     private fetchImpl: typeof fetch = (...args) => fetch(...args),
+    private indexUrl: string | null = null,
   ) {
     this.data = this.restore()
   }
@@ -65,7 +66,7 @@ export class Catalog {
   load(): Promise<void> {
     this.inflight ??= (async () => {
       this.update('loading')
-      const project = await fetchProject(this.fetchImpl)
+      const project = await fetchProject(this.fetchImpl, this.indexUrl)
       if (!project) return this.update('offline')
       const data = toCatalog(project)
       if (data.versions.length === 0) return this.update('offline')

@@ -132,8 +132,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === scope.origin) {
     if (!url.href.startsWith(scope.href)) return
     const path = url.pathname.slice(scope.pathname.length)
-    if (path === 'config.json') event.respondWith(networkFirst(event, request, 1500, true))
-    else if (path.startsWith('pyodide/')) event.respondWith(cacheFirst(event, request))
+    if (path === 'config.json' || path === 'pypi-miniworlds.json') event.respondWith(networkFirst(event, request, 1500, true))
+    else if (path.startsWith('pyodide/') || path.startsWith('wheels/')) event.respondWith(cacheFirst(event, request))
     else event.respondWith(shell(request))
   } else if (IMMUTABLE_HOSTS.includes(url.hostname)) event.respondWith(cacheFirst(event, request))
   else if (METADATA_HOSTS.includes(url.hostname)) event.respondWith(networkFirst(event, request, 3000, false))

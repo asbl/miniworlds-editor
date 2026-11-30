@@ -1,13 +1,15 @@
 import type { Fs } from '../workspace'
 import { ENTRY_DEFAULT, MANIFEST_FILE, parseManifest, serializeManifest, type ProjectKind } from './manifest'
 
-/** What a project needs from the runtime: pinned engine version (null = newest) and extra packages. */
+/** What a project needs from the runtime: pinned engine version (null = newest), extra packages and the start file. */
 export interface ProjectSettings {
   miniworlds: string | null
   packages: string[]
+  /** The file "Run" executes (project.toml `entry`; chosen once when there is no main.py). */
+  entry: string
 }
 
-export const DEFAULT_SETTINGS: ProjectSettings = { miniworlds: null, packages: [] }
+export const DEFAULT_SETTINGS: ProjectSettings = { miniworlds: null, packages: [], entry: ENTRY_DEFAULT }
 
 /** Minimal storage for single-file projects, which have no project.toml (and are never migrated automatically). */
 export interface KeyValue {
@@ -42,7 +44,7 @@ export async function loadSettings(fs: Fs, kind: ProjectKind, project: string, s
   if (kind === 'project') {
     try {
       const m = parseManifest(await fs.read(MANIFEST_FILE), project)
-      return { miniworlds: m.miniworlds, packages: m.packages }
+      return { miniworlds: m.miniworlds, packages: m.packages, entry: m.entry }
     } catch {
       return { ...DEFAULT_SETTINGS } // unreadable project.toml: run with defaults, do not crash the editor
     }
@@ -52,6 +54,7 @@ export async function loadSettings(fs: Fs, kind: ProjectKind, project: string, s
     return {
       miniworlds: typeof raw.miniworlds === 'string' ? raw.miniworlds : null,
       packages: Array.isArray(raw.packages) ? raw.packages.filter((p): p is string => typeof p === 'string') : [],
+      entry: typeof raw.entry === 'string' && raw.entry !== '' ? raw.entry : ENTRY_DEFAULT,
     }
   } catch {
     return { ...DEFAULT_SETTINGS }

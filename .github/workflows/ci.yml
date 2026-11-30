@@ -43,7 +43,7 @@ jobs:
           npx vite preview --port 4173 &
           sleep 3
           failed=""
-          for t in blocks smoke run miniworlds templates assist; do python test/$t.py chromium || failed="$failed $t"; done
+          for t in blocks smoke run miniworlds templates assist entry; do python test/$t.py chromium || failed="$failed $t"; done
           test -z "$failed" || { echo "FAILED:$failed"; exit 1; }
       - name: Browser tests with their own servers
         if: success() || failure()

@@ -29,6 +29,8 @@ export interface RunnerEnv<C extends CanvasLike = HTMLCanvasElement> {
   /** A fresh canvas: transferControlToOffscreen() works only once per element. */
   createCanvas(): C
   pyodideBase: string
+  /** Optional local index for offline miniworlds installs. */
+  miniworldsIndex?: string | null
   /** Address the Service Worker answers blocking reads on (see `input-request`); omitted: none. */
   inputBase?: string
   /** Plays the program's sound; omitted: sound is silenced. */
@@ -158,7 +160,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     this.boot = { key, promise, waiter }
     this.set({ phase: 'booting', bootStep: null, version: null, canvasGeneration: this.state.canvasGeneration + 1, canvasSize: { width: 400, height: 300 } })
     worker.postMessage(
-      { type: 'boot', canvas: offscreen, pyodideBase: this.env.pyodideBase, miniworlds: config.miniworlds, packages: config.packages, inputBase: this.env.inputBase ?? null, audio: this.env.audio !== undefined },
+      { type: 'boot', canvas: offscreen, pyodideBase: this.env.pyodideBase, miniworlds: config.miniworlds, miniworldsIndex: this.env.miniworldsIndex ?? null, packages: config.packages, inputBase: this.env.inputBase ?? null, audio: this.env.audio !== undefined },
       [offscreen],
     )
     return promise

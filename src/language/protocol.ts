@@ -39,7 +39,7 @@ export interface RuffDiagnostic {
 }
 
 export type ToLanguage =
-  | { type: 'boot'; pyodideBase: string; miniworlds: string | null }
+  | { type: 'boot'; pyodideBase: string; miniworlds: string | null; miniworldsIndex: string | null }
   | { type: 'api'; index: string }
   | { type: 'sync'; files: Record<string, string> }
   | { type: 'req'; id: number; name: 'complete' | 'hover' | 'signature' | 'hints' | 'lint' | 'format'; args: unknown[] }

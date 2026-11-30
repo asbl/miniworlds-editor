@@ -1,6 +1,5 @@
 import { t } from '../../i18n'
 import type { Lang } from '../../i18n'
-import { ENTRY_DEFAULT } from '../../project/manifest'
 import type { Runner } from '../../runtime/runner'
 import type { FileEntry, Fs } from '../../workspace'
 import type { useSettings } from '../useSettings'
@@ -28,7 +27,7 @@ export function useReport({ fs, session, runner, lang, settings, entries }: Args
       pinned: settings.miniworlds ?? null,
       packages: settings.packages,
       files: entries.filter((e) => e.kind === 'file').map((e) => e.path),
-      entry: (await fs.exists(ENTRY_DEFAULT)) ? { path: ENTRY_DEFAULT, text: await (session ? session.readText(ENTRY_DEFAULT) : fs.read(ENTRY_DEFAULT)) } : null,
+      entry: (await fs.exists(settings.entry)) ? { path: settings.entry, text: await (session ? session.readText(settings.entry) : fs.read(settings.entry)) } : null,
       lines: runner.state.lines,
     })
     try {

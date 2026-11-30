@@ -79,4 +79,17 @@ describe('fetchProject', () => {
     expect(await fetchProject((async () => new Response('', { status: 503 })) as typeof fetch)).toBeNull()
     expect(await fetchProject((async () => Response.json(project)) as typeof fetch)).toEqual(project)
   })
+  it('prefers a local index and falls back to PyPI when it is broken', async () => {
+    const calls: string[] = []
+    const fetcher = (async (url: string | URL | Request) => {
+      calls.push(String(url))
+      return Response.json(project)
+    }) as typeof fetch
+    expect(await fetchProject(fetcher, './pypi-miniworlds.json')).toEqual(project)
+    expect(calls).toEqual(['./pypi-miniworlds.json'])
+    calls.length = 0
+    const broken = (async (url: string | URL | Request) => (String(url).includes('local') ? new Response('', { status: 404 }) : Response.json(project))) as typeof fetch
+    expect(await fetchProject(broken, './local.json')).toEqual(project)
+    expect(calls.length).toBe(0)
+  })
 })

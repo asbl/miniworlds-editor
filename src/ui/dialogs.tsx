@@ -17,12 +17,14 @@ export interface DialogSpec {
   fields?: Field[]
   submit?: MessageKey
   danger?: boolean
+  /** Style the message as a warning (amber, with a warning sign) instead of plain text. */
+  warning?: boolean
   /** Hide the cancel button (information only). */
   info?: boolean
   /** Free content below the message (e.g. a table). */
   body?: ComponentChildren
-  /** Extra buttons left of Cancel/OK; they do not close the dialog unless `close` is set. */
-  extra?: { label: string; onClick: () => void; close?: boolean }[]
+  /** Extra buttons left of Cancel/OK; they do not close the dialog unless `close` or `finish` is set. */
+  extra?: { label: string; onClick: () => void; close?: boolean; finish?: boolean }[]
   /** Return an error text to keep the dialog open. */
   validate?: (values: Values) => string | null | Promise<string | null>
 }
@@ -93,10 +95,15 @@ function DialogView({ pending, close }: { pending: Pending; close: () => void })
   }
 
   return (
-    <dialog ref={ref} class="dialog" aria-labelledby={`dialog-title-${pending.id}`} aria-describedby={spec.message ? `dialog-message-${pending.id}` : undefined} onCancel={(e) => (e.preventDefault(), finish(null))}>
+    <dialog ref={ref} class={spec.warning ? 'dialog warning' : 'dialog'} aria-labelledby={`dialog-title-${pending.id}`} aria-describedby={spec.message ? `dialog-message-${pending.id}` : undefined} onCancel={(e) => (e.preventDefault(), finish(null))}>
       <form onSubmit={(e) => void submit(e)}>
         <h2 id={`dialog-title-${pending.id}`}>{spec.title}</h2>
-        {spec.message && <p class="dialog-message" id={`dialog-message-${pending.id}`}>{spec.message}</p>}
+        {spec.message && (
+          <p class={spec.warning ? 'dialog-message warning' : 'dialog-message'} id={`dialog-message-${pending.id}`}>
+            {spec.warning && <span class="warning-sign" aria-hidden="true">⚠️ </span>}
+            {spec.message}
+          </p>
+        )}
         {spec.body}
         {(spec.fields ?? []).map((field) => (
           <div class="field" key={field.key}>
@@ -152,7 +159,7 @@ function DialogView({ pending, close }: { pending: Pending; close: () => void })
         )}
         <div class="dialog-buttons">
           {(spec.extra ?? []).map((x) => (
-            <button type="button" key={x.label} onClick={() => (x.onClick(), x.close && finish(null))}>
+            <button type="button" key={x.label} onClick={() => (x.onClick(), (x.finish || x.close) && finish(x.finish ? values : null))}>
               {x.label}
             </button>
           ))}

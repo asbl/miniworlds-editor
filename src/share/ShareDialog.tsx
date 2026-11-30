@@ -4,7 +4,7 @@ import { LIBRARY } from '../miniworlds/imageLibrary'
 import { mimeOf } from '../miniworlds/imageLibrary'
 import { buildPayload, classifyImages, encodeLink, LINK_MAX, LINK_WARN } from './payload'
 import type { ShareContext } from './collect'
-import { qrModules, qrSvg } from './qr'
+import { qrModules, qrPng, qrSvg } from './qr'
 
 const LIBRARY_IDS: ReadonlySet<string> = new Set(LIBRARY.map((l) => l.id))
 
@@ -54,6 +54,18 @@ export function ShareDialog({ context, onClose }: { context: ShareContext; onClo
     }
   }
 
+  async function saveQr() {
+    if (!qr) return
+    const url = URL.createObjectURL(new Blob([await qrPng(qr) as BlobPart], { type: 'image/png' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'miniworlds-qr.png'
+    document.body.appendChild(a) // Firefox only downloads anchors that are in the document
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+
   return (
     <dialog ref={ref} class="dialog wide-dialog share-dialog" onCancel={(e) => (e.preventDefault(), onClose())}>
       <div class="dialog-body">
@@ -95,7 +107,12 @@ export function ShareDialog({ context, onClose }: { context: ShareContext; onClo
             </div>
             {link.length > LINK_WARN && <p class="muted small">{t('share.long', { n: link.length })}</p>}
             {qr ? (
-              <div class="share-qr" role="img" aria-label={t('share.qr')} dangerouslySetInnerHTML={{ __html: qrSvg(qr) }} />
+              <>
+                <div class="share-qr" role="img" aria-label={t('share.qr')} dangerouslySetInnerHTML={{ __html: qrSvg(qr) }} />
+                <button type="button" class="share-qr-save" onClick={() => void saveQr()}>
+                  {t('share.qrSave')}
+                </button>
+              </>
             ) : (
               <p class="muted small">{t('share.noQr')}</p>
             )}

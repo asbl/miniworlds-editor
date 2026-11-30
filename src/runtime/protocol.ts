@@ -27,6 +27,8 @@ export type ToWorker =
       pyodideBase: string
       /** Exact version, or null for the newest. */
       miniworlds: string | null
+      /** Same-origin mirror of the miniworlds index; when set, the wheel comes from there instead of PyPI. */
+      miniworldsIndex: string | null
       packages: string[]
       /** Where the Service Worker answers a blocking read (Firefox, Safari); null without a Service Worker. */
       inputBase: string | null

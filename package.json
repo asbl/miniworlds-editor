@@ -12,6 +12,10 @@
     "test": "vitest run",
     "size": "node scripts/size.mjs",
     "selfhost": "node scripts/selfhost.mjs",
+    "build:offline": "npm run build && npm run selfhost -- --miniworlds",
+    "electron:install": "npm --prefix electron install",
+    "electron:dev": "npm run build:offline && npm --prefix electron start",
+    "electron:pack": "npm run build:offline && npm --prefix electron run pack",
     "check:backend": "python3 scripts/check_compatibility.py --frontend public/compatibility.json --backend https://backend.editor.opencoding.de/api/compatibility"
   },
   "dependencies": {

@@ -133,7 +133,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   }, [entries, kind, startTab])
 
   const historyApi = useHistory(workspace, fs, session, collab ? COLLAB_HISTORY_MS : undefined)
-  const { settings, loaded: settingsLoaded, update: updateSettings } = useSettings(fs, kind, projectName, session)
+  const { settings, loaded: settingsLoaded, load: loadSettingsNow, update: updateSettings } = useSettings(fs, kind, projectName, session)
   const { data: versions, status: catalogStatus } = useCatalog(catalog)
   const [mode, setMode] = useMode(projectName)
   const [autoReload, setAutoReload] = useAutoReloadSetting()
@@ -150,8 +150,10 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
     host,
     settings,
     settingsLoaded,
+    freshSettings: loadSettingsNow,
     mode: view,
     refresh,
+    setEntry: (entry) => updateSettings({ entry }),
     onWorked: (texts) => void historyApi.markWorked(texts),
     restorePoint: async () => {
       const snapshot = await historyApi.workedBefore()

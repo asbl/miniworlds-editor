@@ -11,6 +11,8 @@ export interface ShareContext {
   provenance: Provenance
   miniworlds: string | null
   packages: string[]
+  /** The start file, so that the link plays the project even without a main.py. */
+  entry: string
 }
 
 export async function collectShareContext(workspace: Workspace, name: string, store: KeyValue): Promise<ShareContext> {
@@ -18,5 +20,5 @@ export async function collectShareContext(workspace: Workspace, name: string, st
   const files: Record<string, Uint8Array> = {}
   for (const e of entries) if (e.kind === 'file') files[e.path] = await workspace.fs.readBytes(e.path)
   const settings = await loadSettings(workspace.fs, detectKind(entries), name, store)
-  return { name, files, provenance: (await loadMeta(workspace.fs)).images ?? {}, miniworlds: settings.miniworlds, packages: settings.packages }
+  return { name, files, provenance: (await loadMeta(workspace.fs)).images ?? {}, miniworlds: settings.miniworlds, packages: settings.packages, entry: settings.entry }
 }

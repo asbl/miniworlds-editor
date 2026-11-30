@@ -1,0 +1,26 @@
+appId: de.opencoding.miniworlds-editor
+productName: miniworlds Editor
+copyright: Copyright © 2026 Andreas Siebel (MIT)
+files:
+  - main.mjs
+  - server.mjs
+  - package.json
+extraResources:
+  - from: ../dist
+    to: dist
+    filter:
+      - '**/*'
+directories:
+  output: ../dist-electron
+win:
+  target:
+    - nsis
+    - portable
+mac:
+  target:
+    - dmg
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Education

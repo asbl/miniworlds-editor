@@ -22,7 +22,7 @@ const provenance = {
   'images/google.png': { source: 'upload' },
 } as const
 
-const options = (allowed: string[] = []) => ({ name: 'Mein Spiel', miniworlds: '4.4.0.16', packages: [], files, provenance: { ...provenance }, libraryIds: ids, allowed: new Set(allowed) })
+const options = (allowed: string[] = []) => ({ name: 'Mein Spiel', miniworlds: '4.4.0.16', packages: [], entry: 'main.py', files, provenance: { ...provenance }, libraryIds: ids, allowed: new Set(allowed) })
 
 describe('classifyImages', () => {
   it('sorts pictures by where they come from; unknown ones count as uploads', () => {
@@ -65,12 +65,25 @@ describe('link round trip', () => {
     const back = decodePayload(link.slice(link.indexOf('#')))
     expect(back.name).toBe('Mein Spiel')
     expect(back.miniworlds).toBe('4.4.0.16')
+    expect(back.entry).toBe('main.py')
     const out = await materialize(back, render)
     expect(new TextDecoder().decode(out['main.py'])).toBe('print("hi")\n')
     expect(new TextDecoder().decode(out['images/hai.png'])).toBe('LIB:hai')
     expect(new TextDecoder().decode(out['images/google.png'])).toBe('PNG-UPLOAD')
     expect(new TextDecoder().decode(out['images/unbekannt.jpg'])).toBe('PLACEHOLDER')
     expect(new TextDecoder().decode(out['images/selbst.png'])).toBe('PNG-DRAWN')
+  })
+  it('carries a chosen start file through the link', async () => {
+    const link = encodeLink(buildPayload({ ...options(), files: { 'start.py': text('print("los")\n'), 'helfer.py': text('X = 1\n') }, provenance: {}, entry: 'start.py' }), 'https://editor.example/')
+    const back = decodePayload(link.slice(link.indexOf('#')))
+    expect(back.entry).toBe('start.py')
+    expect(Object.keys(back.files)).toEqual(['helfer.py', 'start.py'])
+  })
+  it('an old link without an entry still runs main.py', () => {
+    const make = (payload: unknown) => encodeLink(payload as never, '').slice(1)
+    expect(decodePayload(make({ v: 1, name: 'Alt', files: { 'main.py': 'x' } })).entry).toBe('main.py')
+    // a link from anybody: an entry that climbs out of the project is ignored
+    expect(decodePayload(make({ v: 1, files: { 'main.py': 'x' }, entry: '../evil.py' })).entry).toBe('main.py')
   })
   it('keeps umlauts', async () => {
     const f = { 'main.py': text('print("Grüße — Äpfel")\n') }

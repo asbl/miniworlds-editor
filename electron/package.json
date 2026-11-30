@@ -1,0 +1,16 @@
+{
+  "name": "miniworlds-editor-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline desktop shell for the miniworlds editor",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --config electron-builder.yml"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

@@ -90,6 +90,33 @@ describe('WebAudioEngine', () => {
     expect(log.starts.at(-1)?.offset).toBeCloseTo(0.5)
   })
 
+  it('reports the position and seeks a sound', async () => {
+    const { ctx, log } = fakeContext()
+    const engine = new WebAudioEngine(() => ctx)
+    engine.handle({ op: 'load', key: 'k', data: bytes() })
+    engine.handle({ op: 'play', key: 'k', id: 7, loops: -1, volume: 1 })
+    await tick()
+    ctx.currentTime = 0.5
+    expect(engine.position(7)).toBeCloseTo(500)
+    engine.handle({ op: 'seek', id: 7, seconds: 1.25 })
+    expect(log.starts.at(-1)?.offset).toBeCloseTo(1.25)
+    expect(engine.position(7)).toBeCloseTo(1250)
+    expect(engine.position(99)).toBe(-1)
+    expect(engine.position('music')).toBe(-1)
+  })
+
+  it('seeks music without asking the worker to wait for an answer', async () => {
+    const { ctx, log } = fakeContext()
+    const engine = new WebAudioEngine(() => ctx)
+    engine.handle({ op: 'load', key: 'k', data: bytes() })
+    engine.handle({ op: 'music-play', key: 'k', loops: -1, volume: 1, start: 0 })
+    await tick()
+    ctx.currentTime = 1
+    engine.handle({ op: 'music-seek', seconds: 0.75 })
+    expect(log.starts.at(-1)?.offset).toBeCloseTo(0.75)
+    expect(engine.position('music')).toBeCloseTo(750)
+  })
+
   it('forgets decoded sounds on reset (the next worker sends its own)', async () => {
     const { ctx, log } = fakeContext()
     const engine = new WebAudioEngine(() => ctx)

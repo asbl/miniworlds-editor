@@ -5,7 +5,8 @@ import { t, useLang, type MessageKey } from '../i18n'
 import { isImagePath } from '../project/search'
 import { uniquePath, type Fs } from '../workspace'
 import { openDialog } from './dialogs'
-import { PixelEditor } from './PixelEditor'
+import { PixelEditor, gridFromPng } from './PixelEditor'
+import { PixelGrid } from './pixelGrid'
 import { useMemo } from 'preact/hooks'
 
 interface Props {
@@ -33,7 +34,8 @@ export function ImageDialog({ fs, className, mode = 'actor', current, onChoose, 
   useLang()
   const ref = useRef<HTMLDialogElement>(null)
   const upload = useRef<HTMLInputElement>(null)
-  const [mine, setMine] = useState<{ path: string; url: string }[]>([])
+  const [mine, setMine] = useState<{ path: string; url: string; bytes: Uint8Array }[]>([])
+  const [editing, setEditing] = useState<{ path: string; grid: PixelGrid } | null>(null)
   const [category, setCategory] = useState<LibraryCategory>(mode === 'world' ? 'backgrounds' : 'figures')
   const [drawing, setDrawing] = useState(false)
   const shown = useMemo(() => LIBRARY.filter((l) => l.category === category).map((item) => ({ item, url: libraryDataUrl(item) })), [category])
@@ -46,12 +48,13 @@ export function ImageDialog({ fs, className, mode = 'actor', current, onChoose, 
     const urls: string[] = []
     let stale = false
     void (async () => {
-      const out: { path: string; url: string }[] = []
+      const out: { path: string; url: string; bytes: Uint8Array }[] = []
       for (const e of await fs.list()) {
         if (e.kind !== 'file' || !isImagePath(e.path)) continue
-        const url = URL.createObjectURL(new Blob([(await fs.readBytes(e.path)) as BlobPart], { type: mimeOf(e.path) }))
+        const bytes = await fs.readBytes(e.path)
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mimeOf(e.path) }))
         urls.push(url)
-        out.push({ path: e.path, url })
+        out.push({ path: e.path, url, bytes })
       }
       if (!stale) setMine(out)
     })()
@@ -82,6 +85,21 @@ export function ImageDialog({ fs, className, mode = 'actor', current, onChoose, 
     onChoose(path, { source: 'drawn' })
   }
 
+  async function editImage(path: string, bytes: Uint8Array) {
+    try {
+      setEditing({ path, grid: await gridFromPng(bytes) })
+    } catch {
+      /* an image the browser cannot decode stays as it is */
+    }
+  }
+
+  async function saveEdit(png: Uint8Array) {
+    if (!editing) return
+    await fs.write(editing.path, png)
+    onChoose(editing.path, { source: 'drawn' })
+    setEditing(null)
+  }
+
   /** Pictures from the internet are usually protected: say so once before the file picker opens. */
   async function askUpload() {
     if (!noticeSeen()) {
@@ -104,10 +122,15 @@ export function ImageDialog({ fs, className, mode = 'actor', current, onChoose, 
         <h3 class="muted small">{t('image.inProject')}</h3>
         <div class="imggrid">
           {mine.map((m) => (
-            <button type="button" key={m.path} class={m.path === current ? 'imgcard current' : 'imgcard'} title={m.path} onClick={() => onChoose(m.path)}>
-              <img src={m.url} alt="" />
-              <span>{m.path.replace(/^images\//, '')}</span>
-            </button>
+            <div key={m.path} class="imgcard-wrap">
+              <button type="button" class={m.path === current ? 'imgcard current' : 'imgcard'} title={m.path} onClick={() => onChoose(m.path)}>
+                <img src={m.url} alt="" />
+                <span>{m.path.replace(/^images\//, '')}</span>
+              </button>
+              <button type="button" class="imgcard-edit" title={`${t('image.edit')}: ${m.path}`} aria-label={`${t('image.edit')}: ${m.path}`} onClick={() => void editImage(m.path, m.bytes)}>
+                ✎
+              </button>
+            </div>
           ))}
         </div>
         </>}
@@ -142,6 +165,7 @@ export function ImageDialog({ fs, className, mode = 'actor', current, onChoose, 
         </div>
       </div>
       {drawing && <PixelEditor onSave={(png) => (setDrawing(false), void saveDrawing(png))} onClose={() => setDrawing(false)} />}
+      {editing && <PixelEditor initial={editing.grid} titleKey="draw.editTitle" onSave={(png) => void saveEdit(png)} onClose={() => setEditing(null)} />}
     </dialog>
   )
 }

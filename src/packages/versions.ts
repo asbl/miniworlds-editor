@@ -29,6 +29,8 @@ export type EngineTier =
 export interface EngineVersion {
   version: string
   wheelUrl: string
+  /** Wheel file name from the index (used to store a mirrored wheel under its real name). */
+  filename?: string
   size: number
   tier: EngineTier
 }
@@ -68,7 +70,7 @@ export function availableVersions(project: PyPiProject, includeUnsupported = fal
     if (!wheel) continue
     const tier = engineTier(version)
     if (tier === 'unsupported' && !includeUnsupported) continue
-    out.push({ version, wheelUrl: wheel.url, size: wheel.size ?? 0, tier })
+    out.push({ version, wheelUrl: wheel.url, filename: wheel.filename, size: wheel.size ?? 0, tier })
   }
   return out.sort((a, b) => compareVersions(b.version, a.version))
 }
@@ -92,8 +94,22 @@ export function updateStatus(installed: string, latest: string | null): UpdateSt
 
 const PYPI_URL = 'https://pypi.org/pypi/miniworlds/json'
 
-/** Fetches the project metadata; returns null when offline/unreachable (the Service Worker may answer from cache). */
-export async function fetchProject(fetchImpl: typeof fetch = fetch): Promise<PyPiProject | null> {
+/**
+ * Fetches the project metadata; returns null when offline/unreachable (the Service Worker may answer from cache).
+ * An optional same-origin index from `config.json` is preferred: then no request to PyPI is needed at all.
+ */
+export async function fetchProject(fetchImpl: typeof fetch = fetch, indexUrl: string | null = null): Promise<PyPiProject | null> {
+  if (indexUrl) {
+    try {
+      const local = await fetchImpl(indexUrl)
+      if (local.ok) {
+        const project = (await local.json()) as PyPiProject
+        if (project?.releases && Object.keys(project.releases).length > 0) return project
+      }
+    } catch {
+      /* broken mirror: fall back to PyPI */
+    }
+  }
   try {
     const res = await fetchImpl(PYPI_URL)
     return res.ok ? ((await res.json()) as PyPiProject) : null
