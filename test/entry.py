@@ -3,7 +3,7 @@
 Needs network (Pyodide from the CDN, miniworlds from PyPI), `npm run build && npx vite preview --port 4173`
 and Python with Playwright. Usage:  python test/entry.py [chromium|firefox]
 """
-import sys, tempfile
+import os, sys, tempfile
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
