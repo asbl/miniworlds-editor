@@ -55,7 +55,7 @@ export const studentEn: Record<keyof typeof studentDe, string> = {
   'blocks.title': "Choose and insert a code block. Press Tab to move between the highlighted fields.",
   'blocks.noClass': "Place the cursor in the class the new method should belong to, e.g. in classes/Actor.py.",
   'blocks.noSelf': 'This block uses self. Put the cursor in a method with a self parameter, e.g. act(self) or on_setup(self).',
-  'blocks.register': "Which object should run this code? The editor inserts the method before the world starts and connects it to the selected object.",
+  'blocks.register': "Which object should run this code? The editor inserts the method next to the selected object and connects it – before the world starts for top-level objects, right after creation for local ones.",
   'blocks.target': 'Object',
   'blocks.noTarget': "Place the cursor in a class or first create a named object, e.g. ship = Spaceship((200, 440)). You can then attach the new method to that object.",
   'blocks.changed': 'The code changed during the selection. Please insert the block again.',

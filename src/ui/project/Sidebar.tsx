@@ -11,7 +11,7 @@ import { SearchPanel } from '../SearchPanel'
 import type { Session } from '../session'
 import type { ComponentChildren } from 'preact'
 
-export type SidebarTab = 'files' | 'search' | 'classes' | 'api' | 'history'
+export type SidebarTab = 'files' | 'search' | 'classes' | 'objects' | 'api' | 'history'
 
 interface Props {
   tab: SidebarTab
@@ -35,6 +35,8 @@ interface Props {
   onChanged: () => void
   /** The class diagram (it needs much of the project's state, so the parent builds it). */
   classes: ComponentChildren
+  /** Objects-first projects: the objects in the source and their registered handlers. */
+  objects: ComponentChildren
   /** What the engine offers (the reference); built by the parent, which knows the cursor's class. */
   api: ComponentChildren
 }
@@ -55,7 +57,7 @@ export function Sidebar(p: Props) {
   )
   const { tab } = p
   return (
-    <section class={tab === 'classes' ? 'sidebar wide' : 'sidebar'} aria-label={t('a11y.sidebar')}>
+    <section class={tab === 'classes' || tab === 'objects' ? 'sidebar wide' : 'sidebar'} aria-label={t('a11y.sidebar')}>
       <div class="sidebar-tabs">
         <div class="tab-list" role="tablist" aria-label={t('a11y.sidebar')}>
           <button type="button" role="tab" aria-selected={tab === 'files'} onClick={() => p.onTab('files')}>
@@ -63,6 +65,9 @@ export function Sidebar(p: Props) {
           </button>
           <button type="button" role="tab" aria-selected={tab === 'classes'} onClick={() => p.onTab('classes')}>
             {t('uml.title')}
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'objects'} onClick={() => p.onTab('objects')}>
+            {t('objects.title')}
           </button>
           <button type="button" role="tab" aria-selected={tab === 'api'} onClick={() => p.onTab('api')}>
             {t('api.title')}
@@ -76,6 +81,8 @@ export function Sidebar(p: Props) {
       {p.kind === 'legacy' && <p class="badge">{t('project.legacyBadge')}</p>}
       {tab === 'classes' ? (
         p.classes
+      ) : tab === 'objects' ? (
+        p.objects
       ) : tab === 'files' ? (
         <FileTree entries={p.entries} active={p.active} dirty={p.dirty} onOpen={p.onOpenFile} onRename={p.onRename} onDelete={p.onDelete} />
       ) : tab === 'api' ? (

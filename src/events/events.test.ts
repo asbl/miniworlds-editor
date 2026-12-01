@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { build, complete, EVENTS, eventsFor, KEY_CHOICES } from './events'
+import { build, complete, EVENTS, eventsFor, KEY_CHOICES, matchesHandler } from './events'
 
 const event = (id: string) => EVENTS.find((e) => e.id === id)!
 
@@ -29,6 +29,48 @@ describe('events', () => {
 
   it('escapes a message', () => {
     expect(build(event('message'), { message: 'sag "hi"' }).code).toContain('== "sag \\"hi\\""')
+  })
+
+  it('uses the generic handler for worlds and the payload handler for actors', () => {
+    const choice = { message: 'Start' }
+    const world = build(event('message'), choice, 'world')
+    expect(world.registration).toBeUndefined()
+    expect(world.code).toContain('if message == "Start"')
+    const actor = build(event('message'), choice, 'actor')
+    expect(actor.registration).toEqual({ decorator: 'register_message', argument: 'Start' })
+    expect(actor.code).toBe('def on_message(self, data):\n    ${1:pass}')
+  })
+
+  it('generates separate exact world handlers when the engine offers them', () => {
+    const open = build(event('message'), { message: 'Open' }, 'world', true)
+    const close = build(event('message'), { message: 'Close' }, 'world', true)
+    expect(open.code).toBe('def receive_open(self, data):\n    ${1:pass}')
+    expect(matchesHandler({ name: open.method, ...open.registration! }, close)).toBe(false)
+    expect(matchesHandler({ name: open.method, ...open.registration! }, open)).toBe(true)
+  })
+
+  it('builds a sensor handler with the watched object as decorator argument', () => {
+    expect(build(event('sensor'), { object: 'door' })).toEqual({
+      method: 'on_detecting_door',
+      code: 'def on_detecting_door(self, other):\n    ${1:pass}',
+      registration: { decorator: 'register_sensor', argument: 'door' },
+    })
+    expect(complete(event('sensor'), { object: 'a b' })).toBe(false)
+    expect(complete(event('sensor'), { object: 'door' })).toBe(true)
+  })
+
+  it('distinguishes message handlers by their text', () => {
+    const burn = build(event('message'), { message: 'burn' }, 'actor')
+    const open = build(event('message'), { message: 'open' }, 'actor')
+    expect(matchesHandler({ name: 'on_message', decorator: 'register_message', argument: 'burn' }, burn)).toBe(true)
+    expect(matchesHandler({ name: 'burn_torch', decorator: 'register_message', argument: 'burn' }, burn)).toBe(true)
+    expect(matchesHandler({ name: 'on_message', decorator: 'register_message', argument: 'burn' }, open)).toBe(false)
+    expect(matchesHandler({ name: 'on_message', decorator: 'register', argument: undefined }, burn)).toBe(false)
+    const sensor = build(event('sensor'), { object: 'door' })
+    expect(matchesHandler({ name: 'ask_open_door', decorator: 'register_sensor', argument: 'door' }, sensor)).toBe(true)
+    expect(matchesHandler({ name: 'ask_open_door', decorator: 'register_sensor', argument: 'torch' }, sensor)).toBe(false)
+    const act = build(event('act'), {})
+    expect(matchesHandler({ name: 'act', decorator: 'register' }, act)).toBe(true)
   })
 
   it('knows when a choice is complete', () => {

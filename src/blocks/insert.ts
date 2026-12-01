@@ -1,5 +1,7 @@
 import { parser } from '@lezer/python'
 import type { SyntaxNode } from '@lezer/common'
+import { moduleRegistrationAnchor, parseObjects, registrationAnchor, visibleSensorTargets, worldStart, type ModelObject, type ObjectKindOf, type Registration } from '../uml/objects'
+import { pythonString } from '../uml/pythonString'
 
 export interface Block {
   id: string
@@ -9,6 +11,8 @@ export interface Block {
   imports?: string[]
   /** CodeMirror snippet syntax: `${1:default}` fields, Tab jumps to the next. */
   code: string
+  /** Objects-first: attach a handler with a message or sensor decorator instead of plain `@object.register`. */
+  registration?: Registration
 }
 
 export const GROUPS: Block['group'][] = ['move', 'input', 'collide', 'flow', 'world']
@@ -64,39 +68,57 @@ export interface RegisterTarget {
   className: string
 }
 
-/** Top-level instances available before the world's blocking run() call. No Python worker required. */
-export function registrationSite(doc: string): { targets: RegisterTarget[]; anchor: Anchor } {
-  const instances = new Map<string, string>()
-  let end = doc.length
-  for (let node = parser.parse(doc).topNode.firstChild; node; node = node.nextSibling) {
-    const text = doc.slice(node.from, node.to)
-    if (node.name === 'ExpressionStatement' && /^\s*[\p{L}_][\p{L}\p{N}_]*\.run\s*\(/u.test(text)) {
-      end = node.from
-      break
-    }
-    if (node.name !== 'AssignStatement') continue
-    const name = node.firstChild
-    if (name?.name !== 'VariableName') continue
-    const variable = doc.slice(name.from, name.to)
-    instances.delete(variable) // a later assignment may no longer be an instance
-    const call = node.lastChild
-    if (call?.name !== 'CallExpression') continue
-    const callee = call.firstChild
-    if (!callee || !['VariableName', 'MemberExpression'].includes(callee.name)) continue
-    const className = doc.slice(callee.from, callee.to)
-    if (/^[\p{Lu}_][\p{L}\p{N}_]*$/u.test(className.split('.').at(-1)!)) instances.set(variable, className)
-  }
-  return {
-    targets: [...instances].map(([name, className]) => ({ name, className })),
-    anchor: { from: end, to: end, insert: (end > 0 ? (doc[end - 1] === '\n' ? '\n' : '\n\n') : '') },
-  }
+/** `@name.register`, `@name.register_message("…")` or `@name.register_sensor(target)`. */
+export function handlerDecorator(name: string, registration?: Registration): string {
+  const decorator = registration?.decorator ?? 'register'
+  if (decorator === 'register') return `@${name}.register`
+  const argument = registration?.argument ?? ''
+  if (decorator === 'register_message') return `@${name}.register_message(${pythonString(argument)})`
+  return `@${name}.register_sensor(${argument})`
 }
 
-/** A registered handler stays at module level, after its object exists and before run(). */
-export function registeredBlock(doc: string, block: Block, target: string): { anchor: Anchor; code: string } | null {
-  const site = registrationSite(doc)
-  if (block.kind !== 'method' || !site.targets.some((t) => t.name === target)) return null
-  return { anchor: site.anchor, code: `@${target}.register\n${block.code}\n\n` }
+/** Top-level instances available before the world's blocking run() call. No Python worker required. */
+export function registrationSite(doc: string): { targets: RegisterTarget[]; anchor: Anchor } {
+  const objects = parseObjects(doc)
+  const anchor = moduleRegistrationAnchor(doc, worldStart(doc, objects))
+  const targets = objects
+    .filter((object) => object.topLevel && (object.assignFrom ?? Infinity) < anchor.from)
+    .map(({ name, className }) => ({ name, className }))
+  return { targets, anchor }
+}
+
+export function sensorTargets(doc: string, object: ModelObject, objects: ModelObject[], kindOf?: ObjectKindOf): string[] {
+  const site = registrationAnchor(doc, object, worldStart(doc, objects, kindOf))
+  return site ? visibleSensorTargets(doc, objects, object, site.from) : []
+}
+
+/**
+ * A registered handler stays at module level, after its object exists and before run(). Objects created inside a
+ * function or loop get their handler right after the assignment, at the same indentation.
+ */
+export function registeredBlock(
+  doc: string,
+  block: Block,
+  target: string,
+  kindOf?: ObjectKindOf,
+): { anchor: Anchor; code: string } | null {
+  if (block.kind !== 'method') return null
+  const objects = parseObjects(doc, '', kindOf)
+  // The objects panel passes `name@line`; after an edit above the object that line may be stale, so fall back to the
+  // name. Prefer a real actor/world over a same-named non-object (e.g. `HTTPServer` in another scope).
+  const name = target.split('@')[0] as string
+  const candidates = objects.filter((o) => o.name === name)
+  const eligible = candidates.filter((o) => o.kind !== 'other')
+  const object = candidates.find((o) => o.id === target) ?? (eligible.length === 1 ? eligible[0] : undefined)
+  if (!object || object.kind === 'other') return null
+  const anchor = registrationAnchor(doc, object, worldStart(doc, objects, kindOf))
+  if (!anchor) return null
+  if (block.registration?.decorator === 'register_sensor' &&
+      !visibleSensorTargets(doc, objects, object, anchor.from).includes(block.registration.argument ?? '')) {
+    return null
+  }
+  const decorator = handlerDecorator(object.name, block.registration)
+  return { anchor, code: `${decorator}\n${block.code}${anchor.suffix}` }
 }
 
 /**

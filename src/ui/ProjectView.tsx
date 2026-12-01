@@ -7,6 +7,8 @@ import { t, useLang } from '../i18n'
 import { useLanguage } from '../language/useLanguage'
 import type { LanguageService } from '../language/service'
 import { useClassModel } from '../uml/useModel'
+import { collectObjects, engineObjectKind, objectAtLine, parseObjects, type ModelObject, type ObjectKindOf } from '../uml/objects'
+import { sensorTargets } from '../blocks/insert'
 import { detectKind } from '../project/manifest'
 import type { Catalog } from '../packages/catalog'
 import { useNarrow } from './useNarrow'
@@ -32,6 +34,7 @@ import { Sidebar, type SidebarTab } from './project/Sidebar'
 import { Splitter } from './project/Splitter'
 import type { Pane } from './project/layout'
 import { useEditorSession } from './project/useEditorSession'
+import { ObjectPanel } from './project/ObjectPanel'
 import { useFileOps } from './project/useFileOps'
 import { useHistoryActions } from './project/useHistoryActions'
 import { useRenameClass } from './project/useRenameClass'
@@ -46,6 +49,7 @@ import { ApiPanel } from '../api/ApiPanel'
 import { engineBaseOf, snippetFor, type ApiMember } from '../api/apiIndex'
 import { useApiIndex } from '../api/useApi'
 import { classAtLine, type ModelClass } from '../uml/model'
+import { matchesHandler } from '../events/events'
 import { askEvent } from '../events/reactDialog'
 import { infoDialog } from './dialogs'
 
@@ -182,6 +186,34 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   const apiIndex = useApiIndex(runner, installedVersion, modelSupported)
   const cursorClass = classModel.model && cursor ? classAtLine(classModel.model, cursor.path, cursor.line) : null
   const apiStart = apiIndex ? engineBaseOf(classModel.model, apiIndex, cursorClass) : null
+  const objectKindOf = useMemo<ObjectKindOf | undefined>(() => {
+    if (!classModel.model && !apiIndex) return undefined
+    return (typeName: string) => {
+      const user = classModel.model?.classes.find((c) => c.name === typeName)
+      if (user) return user.kind
+      const lib = classModel.model?.libraries.find((l) => l.name === typeName)
+      if (lib) return lib.kind
+      const api = apiIndex?.classes[typeName]
+      if (api) return api.kind
+      return engineObjectKind(typeName) ?? 'other'
+    }
+  }, [classModel.model, apiIndex])
+  const objects = useMemo(() => collectObjects(classModel.files, objectKindOf).filter((o) => (o.kind === 'actor' || o.kind === 'world') && (o.topLevel || o.assignTo !== undefined || o.handlers.length > 0)), [classModel.files, objectKindOf])
+  const cursorObject = cursor ? objectAtLine(objects, cursor.path, cursor.line) : null
+  useEffect(() => {
+    if (host.current) host.current.objectKind = objectKindOf
+  }, [objectKindOf, host, session])
+  // objects-first projects have no classes: open the object list instead of an empty diagram
+  const objectTabDecided = useRef(false)
+  useEffect(() => {
+    objectTabDecided.current = false
+  }, [fs])
+  useEffect(() => {
+    if (objectTabDecided.current || !classModel.model || objects.length === 0 ||
+        classModel.model.classes.some((c) => c.kind === 'actor' || c.kind === 'world')) return
+    objectTabDecided.current = true
+    setTab((now) => (now === 'classes' ? 'objects' : now))
+  }, [classModel.model, objects])
   const stepping = useRef(false)
   // an event method glows when it is called; `act` runs every step, so it glows only while the world is paused and the pupil steps through it
   const trace = useTrace(runner, (row, frame) => {
@@ -190,14 +222,14 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   })
   const classView = useClassPanelView()
   stepping.current = gf.state.active && gf.state.paused
-  const taskChecks = useTaskChecks({ meta: metaApi.meta, setMeta: metaApi.setMeta, controller: gf.controller, facts: gf.state.facts, lines: gf.runnerState.lines, model: classModel.model, files: classModel.files })
+  const taskChecks = useTaskChecks({ meta: metaApi.meta, setMeta: metaApi.setMeta, controller: gf.controller, facts: gf.state.facts, lines: gf.runnerState.lines, model: classModel.model, files: classModel.files, objects })
   // A program without tasks (imported, own, or new) gets a few ideas to build on, each ticking itself when done.
   const ideasWanted = !embedded && !workspace.readOnly && !collab && metaApi.loaded && metaApi.meta.tasks.length === 0 && !metaApi.meta.suggested
   useEffect(() => {
     if (!ideasWanted || !classModel.model || Object.keys(classModel.files).length === 0) return
-    const ideas = suggestIdeas(classModel.model, classModel.files, lang)
+    const ideas = suggestIdeas(classModel.model, classModel.files, lang, objects)
     if (ideas.length > 0) metaApi.setMeta({ ...metaApi.meta, tasks: ideas.map((i) => i.text), checks: ideas.map((i) => i.check), tasksDone: {}, suggested: true })
-  }, [ideasWanted, classModel.model, classModel.files]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ideasWanted, classModel.model, classModel.files, objects, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const languageState = useLanguage({
     language,
     runner,
@@ -241,6 +273,31 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
     }
     await session.open(info.file, { line: info.line, column: 0, length: 0 })
     host.current?.insertBlock({ id: 'event', group: 'input', kind: 'method', code: built.code })
+  }
+
+  /** "React to …" for an object created in the source: attach a registered handler at the object's scope. */
+  async function reactToObject(object: ModelObject) {
+    if (!session) return
+    const source = await session.readText(object.file)
+    const currentObjects = parseObjects(source, object.file, objectKindOf)
+    const current = currentObjects.find((o) => o.id === object.id && o.kind === object.kind)
+    if (!current) return void infoDialog(t('blocks.button'), t('blocks.changed'))
+    const actors = (classModel.model?.classes ?? []).filter((c) => c.kind === 'actor').map((c) => c.name)
+    const targets = sensorTargets(source, current, currentObjects, objectKindOf)
+    const worldMessageRegistration = apiIndex?.classes.World?.members.some((member) => member.name === 'register_message') ?? false
+    const built = await askEvent(current.kind === 'world' ? 'world' : 'actor', current.name, actors, { sensorTargets: targets, worldMessageRegistration })
+    if (!built) return
+    if (source !== await session.readText(object.file)) return void infoDialog(t('blocks.button'), t('blocks.changed'))
+    setPane('editor')
+    const existing = current.handlers.find((h) => matchesHandler(h, built))
+    if (existing) {
+      await session.open(object.file, { line: existing.line, column: 0, length: 0 })
+      return void infoDialog(t('event.exists'), t('event.existsText', { method: existing.name, name: object.name }))
+    }
+    await session.open(object.file, { line: object.line, column: 0, length: 0 })
+    if (!host.current?.insertBlock({ id: 'event', group: 'input', kind: 'method', code: built.code, registration: built.registration }, object.id)) {
+      void infoDialog(t('objects.react'), t('objects.noInsertion', { name: object.name }))
+    }
   }
 
   function insertMember(member: ApiMember) {
@@ -349,6 +406,17 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
           onSaveVersion={() => void history.saveVersion()}
           onChanged={() => void refresh()}
           api={<ApiPanel index={apiIndex} start={apiStart} onInsert={insertMember} />}
+          objects={
+            <ObjectPanel
+              objects={objects}
+              cursor={cursorObject}
+              onSelect={(object, line) => {
+                setPane('editor')
+                void session?.open(object.file, { line: line ?? object.line, column: 0, length: 0 })
+              }}
+              onReact={(object) => void reactToObject(object)}
+            />
+          }
           classes={
             <ClassPanel
               view={classView}
