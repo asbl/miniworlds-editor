@@ -771,3 +771,38 @@ summary:hover { background: var(--hover); }
 .cm-error-actions button:hover { background: var(--hover); }
 .cm-error-actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .cm-error-actions button.primary:hover { filter: brightness(1.1); }
+
+.gallery-play .topbar { flex-wrap: wrap; }
+.gallery-play .player-status { color: var(--muted); font-size: .85rem; }
+.player-keys {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem;
+  padding: .55rem .85rem;
+  color: var(--fg);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.player-keys > span { margin-right: .25rem; font-size: .85rem; }
+.player-keys kbd {
+  min-width: 1.65rem;
+  padding: .12rem .35rem;
+  text-align: center;
+  font: 600 .85rem/1.35 "IBM Plex Mono", ui-monospace, monospace;
+  border: 1px solid var(--border);
+  border-bottom-width: 3px;
+  border-radius: .3rem;
+}
+.gallery-play .play-stage { container-type: size; }
+.gallery-play .play-world .world-canvas { max-height: 100cqh; }
+.gallery-play > .console { max-height: 36vh; overflow: auto; }
+.gallery-play .play-stage[hidden] { display: none; }
+.player-key {
+  padding: .3rem;
+  touch-action: none;
+  background: transparent;
+  border: 0;
+}
+.player-key kbd { display: block; min-width: 2rem; }
+.player-key:active kbd { background: var(--border); }

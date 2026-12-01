@@ -71,6 +71,7 @@ export type FromWorker =
   | { type: 'input-request'; id: string; prompt: string; via: 'worker' | 'service-worker' }
   | ({ type: 'trace' } & TraceBatch)
   /** The program's window changed size (a world of another size, a control panel next to it): the canvas follows. */
+  | { type: 'presented' }
   | { type: 'canvas-size'; width: number; height: number }
   /** Scenario mode: the world exists and is paused, commands are accepted. */
   | { type: 'scenario-ready' }

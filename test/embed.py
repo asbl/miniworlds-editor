@@ -22,10 +22,19 @@ dist = copy_dist()
 open(os.path.join(dist, "parent.html"), "w").write(PAGE)
 open(os.path.join(dist, "parent-submit.html"), "w").write(PAGE.replace("?embed=1", "?embed=1&submit=1"))
 
+open(os.path.join(dist, "parent-player.html"), "w").write(PAGE.replace("?embed=1", "?embed=1&player=1"))
+
+
+with open(os.path.join(dist, "config.json")) as config_file:
+    editor_config = json.load(config_file)
+
 
 def allow(origins):
-    cfg = {} if origins is None else {"embedOrigins": origins}
-    json.dump(cfg, open(os.path.join(dist, "config.json"), "w"))
+    cfg = {key: value for key, value in editor_config.items() if key != "embedOrigins"}
+    if origins is not None:
+        cfg["embedOrigins"] = origins
+    with open(os.path.join(dist, "config.json"), "w") as config_file:
+        json.dump(cfg, config_file)
 
 
 allow(["http://127.0.0.1:4181"])  # embedding is opt-in: the parent page of this test is listed
@@ -98,6 +107,47 @@ with sync_playwright() as p:
     page.close()
     page = open_parent(browser)
     check("no hand-in button without ?submit=1", eventually(lambda: messages(page, "ready"), 30000) and page.frame_locator("#f").get_by_role("button", name="Abgeben").count() == 0 and page.frame_locator("#f").get_by_role("button", name="Hand in").count() == 0)
+    page.close()
+
+    page = browser.new_page()
+    page.goto("http://127.0.0.1:4181/parent-player.html")
+    frame = page.frame_locator("#f")
+    check("gallery player announces its own capability", eventually(
+        lambda: any("gallery-player" in m.get("capabilities", []) for m in messages(page, "ready")), 30000))
+    source = """from miniworlds import World, Circle
+
+world = World(240, 180)
+player = Circle.from_center((120, 90), 20)
+
+@player.register
+def on_key_down_a(self):
+    print("A received")
+
+@world.register
+def on_key_down_left(self):
+    self.player_used_arrow = True
+
+world.run()
+"""
+    page.evaluate("""code => send({type: 'load', id: 'player', lang: 'de', readOnly: true, files: {
+        'project.toml': '[project]\\nentry = "game.py"\\n',
+        'game.py': code, 'main.py': 'raise RuntimeError("wrong entry")'
+    }})""", source)
+    player = frame.locator(".gallery-play")
+    check("gallery automatically draws the configured start file", eventually(
+        lambda: player.get_attribute("data-presented", timeout=1000) == "true", 150000))
+    check("gallery has a player without editor panels", frame.locator(".cm-editor").count() == 0)
+    check("registered keys appear above the canvas", eventually(
+        lambda: set(frame.locator(".player-keys kbd").all_text_contents()) == {"A", "←"}, 6000))
+    canvas = frame.locator("canvas.world-canvas")
+    check("gallery focuses the canvas for keyboard controls", canvas.evaluate("canvas => canvas === document.activeElement"))
+    page.keyboard.press("a")
+    check("the key reaches the game", eventually(lambda: "A received" in frame.locator(".console-lines").inner_text(), 6000))
+    frame.get_by_role("button", name="Stoppen").click()
+    check("gallery stops the current run", eventually(lambda: player.get_attribute("data-phase") == "ready", 6000))
+    frame.get_by_role("button", name="Neu starten").click()
+    check("gallery can restart the game", eventually(
+        lambda: player.get_attribute("data-phase") == "running" and player.get_attribute("data-presented") == "true", 6000))
     page.close()
 
     # ---- opt-in: unlisted, damaged or missing configuration means nobody ----

@@ -30,6 +30,7 @@ export class EmbedBridge {
     private win: BridgeWindow,
     private allowed: string[] | null,
     private onMessage: (message: Incoming) => void | Promise<void>,
+    private capabilities = ['read-only-preview'],
   ) {}
 
   get embedded(): boolean {
@@ -39,7 +40,7 @@ export class EmbedBridge {
   start(): void {
     if (!this.embedded) return
     this.win.addEventListener('message', this.listener)
-    this.send({ type: 'ready', apiVersion: 1, capabilities: ['read-only-preview'] })
+    this.send({ type: 'ready', apiVersion: 1, capabilities: this.capabilities })
   }
 
   stop(): void {
