@@ -53,6 +53,9 @@ export interface RunnerState {
   lines: readonly ConsoleLine[]
   /** Increments whenever `canvas` is replaced. */
   canvasGeneration: number
+  /** The current program has presented its first frame. */
+  presented: boolean
+  failed: boolean
   /** Size the program's window has now (the page's canvas element follows it). */
   canvasSize: { width: number; height: number }
   /** How the current/last program was started. */
@@ -86,7 +89,7 @@ interface Waiter<T> {
  * Single program at a time. UI-framework free; components subscribe to `state`.
  */
 export class Runner<C extends CanvasLike = HTMLCanvasElement> {
-  state: RunnerState = { phase: 'idle', bootStep: null, version: null, lines: [], canvasGeneration: 0, canvasSize: { width: 400, height: 300 }, mode: null, scenarioReady: false, input: null, audioUsed: false }
+  state: RunnerState = { phase: 'idle', bootStep: null, version: null, lines: [], canvasGeneration: 0, presented: false, failed: false, canvasSize: { width: 400, height: 300 }, mode: null, scenarioReady: false, input: null, audioUsed: false }
   canvas: C
 
   private worker: WorkerLike | null = null
@@ -158,7 +161,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     const promise = new Promise<void>((resolve, reject) => (waiter = { resolve, reject }))
     promise.catch(() => {}) // callers handle it; avoid an unhandled rejection if nobody awaits
     this.boot = { key, promise, waiter }
-    this.set({ phase: 'booting', bootStep: null, version: null, canvasGeneration: this.state.canvasGeneration + 1, canvasSize: { width: 400, height: 300 } })
+    this.set({ phase: 'booting', presented: false, failed: false, bootStep: null, version: null, canvasGeneration: this.state.canvasGeneration + 1, canvasSize: { width: 400, height: 300 } })
     worker.postMessage(
       { type: 'boot', canvas: offscreen, pyodideBase: this.env.pyodideBase, miniworlds: config.miniworlds, miniworldsIndex: this.env.miniworldsIndex ?? null, packages: config.packages, inputBase: this.env.inputBase ?? null, audio: this.env.audio !== undefined },
       [offscreen],
@@ -196,6 +199,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
 
   private onCrash(worker: WorkerLike, text: string): void {
     if (worker !== this.worker) return
+    this.set({ failed: true })
     this.log('stderr', t('run.workerCrashed', { reason: text }))
     this.discardWorker(text)
   }
@@ -214,6 +218,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
         this.log('system', t('run.engineReady', { version: message.version }))
         break
       case 'boot-error': {
+        this.set({ failed: true })
         this.log('stderr', message.text)
         if (message.hint === 'blocked') this.log('system', t('run.blocked'))
         const waiter = this.boot?.waiter
@@ -231,6 +236,9 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
         if (!this.state.audioUsed && (message.op === 'play' || message.op === 'music-play')) this.set({ audioUsed: true })
         break
       }
+      case 'presented':
+        this.set({ presented: true })
+        break
       case 'canvas-size':
         if (message.width !== this.state.canvasSize.width || message.height !== this.state.canvasSize.height) this.set({ canvasSize: { width: message.width, height: message.height } })
         break
@@ -254,7 +262,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
         }
         this.log('system', t(error ? 'run.crashed' : 'run.finished'))
         this.env.audio?.stopAll()
-        this.set({ phase: 'ready', scenarioReady: false, input: null })
+        this.set({ phase: 'ready', failed: !!error, scenarioReady: false, input: null })
         this.runWaiter?.resolve({ error, changed, deleted, stopped: false })
         this.runWaiter = null
         break
@@ -307,7 +315,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
       transfer.push(copy)
     }
     const result = new Promise<RunResult>((resolve, reject) => (this.runWaiter = { resolve, reject }))
-    this.set({ phase: 'running', mode: options.scenario ? 'scenario' : 'program', scenarioReady: false })
+    this.set({ phase: 'running', presented: false, failed: false, mode: options.scenario ? 'scenario' : 'program', scenarioReady: false })
     this.log('system', t('run.started'))
     worker.postMessage({ type: 'run', files: buffers, entry, scenario: options.scenario ?? false }, transfer)
     return result

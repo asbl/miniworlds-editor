@@ -432,6 +432,9 @@ def reset_audio():
     _positions.clear()
 
 
+_frame_presented = False
+
+
 def setup(has_audio, remote_audio=False):
     """Make pygame usable in a worker: no AudioContext there, and input has to be injected (see PLAN S3)."""
     import pygame
@@ -452,7 +455,37 @@ def setup(has_audio, remote_audio=False):
             pass
         return surface
 
+    from miniworlds.base.app import App
+
+    def report_frame():
+        global _frame_presented
+        if not _frame_presented:
+            _frame_presented = True
+            _notify("presented", None)
+
+    repaint = App.display_repaint
+
+    def display_repaint(app):
+        dirty = bool(app.repaint_areas)
+        repaint(app)
+        if dirty:
+            report_frame()
+
+    App.display_repaint = display_repaint
+
+    def track_present(present):
+        def show(*args, **kwargs):
+            result = present(*args, **kwargs)
+            # Direct pygame programs have no Miniworlds repaint cycle.
+            if not _frame_presented and App.get_running_app() is None and pygame.display.get_surface() is not None:
+                report_frame()
+            return result
+
+        return show
+
     pygame.display.set_mode = set_mode
+    pygame.display.update = track_present(pygame.display.update)
+    pygame.display.flip = track_present(pygame.display.flip)
     pygame.mouse.get_pos = lambda: _mouse["pos"]
     pygame.mouse.get_pressed = lambda num_buttons=3, **k: _mouse["buttons"][:num_buttons]
 
@@ -538,7 +571,8 @@ async def run(entry, scenario=False):
     With `scenario=True` a ScenarioHost is installed first: the world starts paused and answers `rpc("scenario:…")`
     commands (act, run, place, inspect, …), see miniworlds.tools.scenario_host.
     """
-    global _tasks, _audio_notice_sent, _host
+    global _tasks, _audio_notice_sent, _host, _frame_presented
+    _frame_presented = False
     _tasks = []
     _host = None
     _audio_notice_sent = False  # one hint per run
@@ -613,10 +647,37 @@ def _release_host():
         pass
 
 
+def _keyboard_controls():
+    from miniworlds.base.app import App
+
+    app = App.get_running_app()
+    events = {
+        event
+        for world in (app.running_worlds if app else ())
+        for event in world.registered_events
+    }
+    from miniworlds.tools.keys import KEYS
+
+    prefixes = ("on_key_down", "on_key_up", "on_key_pressed")
+    names = {
+        event[len(prefix) + 1:]
+        for prefix in prefixes
+        for event in events
+        if event.startswith(prefix + "_")
+    }
+    codes = {name.lower(): code for code, name in KEYS.items()}
+    return {
+        "keys": [{"name": name, "code": codes.get(name)} for name in sorted(names)],
+        "generic": bool(events.intersection(prefixes)),
+    }
+
+
 def rpc(name, args_json="[]"):
     """Requests from the UI; always answers JSON {"ok": …, "value"|"error": …}."""
     try:
         args = json.loads(args_json)
+        if name == "keyboard":
+            return json.dumps({"ok": True, "value": _keyboard_controls()})
         if name.startswith("scenario:"):
             if _host is None:
                 return json.dumps({"ok": False, "error": "Das Programm läuft nicht."})

@@ -239,6 +239,26 @@ describe('Runner', () => {
     expect(runner.state.scenarioReady).toBe(false)
   })
 
+  it('tracks the first presented frame and distinguishes errors from console warnings', async () => {
+    const { runner, workers } = setup()
+    await bootReady(runner, workers)
+    const first = runner.run({}, 'main.py', config)
+    await tick()
+    expect(runner.state.presented).toBe(false)
+    workers[0]?.emit({ type: 'presented' })
+    workers[0]?.emit({ type: 'out', stream: 'stderr', text: 'a warning' })
+    expect(runner.state).toMatchObject({ presented: true, failed: false })
+    workers[0]?.emit({ type: 'exit', error: null, changed: {}, deleted: [] })
+    await first
+
+    const second = runner.run({}, 'main.py', config)
+    await tick()
+    expect(runner.state.presented).toBe(false)
+    workers[0]?.emit({ type: 'exit', error: 'Traceback', changed: {}, deleted: [] })
+    await second
+    expect(runner.state.failed).toBe(true)
+  })
+
   it('follows the size of the program window and forwards trace batches', async () => {
     const { runner, workers } = setup()
     await bootReady(runner, workers)

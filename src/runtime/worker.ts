@@ -100,6 +100,8 @@ scope._mw_notify = (kind: string, payload: string) => {
   const value = JSON.parse(payload) as string | null
   if (kind === 'trace') {
     post({ type: 'trace', ...(value as unknown as TraceBatch) })
+  } else if (kind === 'presented') {
+    post({ type: 'presented' })
   } else if (kind === 'scenario-ready') {
     post({ type: 'scenario-ready' })
   } else if (kind === 'notice') {

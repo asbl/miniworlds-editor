@@ -19,7 +19,7 @@ export function Console({
 }: {
   lines: readonly ConsoleLine[]
   onClear: () => void
-  onJump: (location: TraceLocation) => void
+  onJump?: (location: TraceLocation) => void
   /** The program waits in `input()`: show a field for the line. */
   waiting?: { id: string; prompt: string } | null
   onAnswer?: (text: string) => void
@@ -86,7 +86,7 @@ export function Console({
             {linkify(line.text).map((segments, row) => (
               <div key={row}>
                 {segments.map((seg, i) =>
-                  seg.link ? (
+                  seg.link && onJump ? (
                     <button type="button" class="trace-link" key={i} title={t('console.jump')} onClick={() => onJump(seg.link as TraceLocation)}>
                       {seg.text}
                     </button>

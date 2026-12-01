@@ -21,6 +21,7 @@ export function attachInput(
   send: (event: InputEvent) => void,
   /** Return false to keep the mouse away from the program (the editor uses it for placing and dragging). */
   forwardMouse: () => boolean = () => true,
+  allowTabNavigation = false,
 ): () => void {
   const point = (e: MouseEvent) => canvasPoint(e, canvas.getBoundingClientRect(), canvas)
   const buttons = (e: MouseEvent) => (e.buttons & 1 ? 1 : 0) | (e.buttons & 4 ? 2 : 0) | (e.buttons & 2 ? 4 : 0)
@@ -29,7 +30,7 @@ export function attachInput(
     const code = toPygameKey(e)
     if (code === null || e.repeat) return
     // keep arrows/space from scrolling the page while a game has the focus; leave browser shortcuts alone
-    if (!e.ctrlKey && !e.metaKey) e.preventDefault()
+    if (!e.ctrlKey && !e.metaKey && !(allowTabNavigation && e.key === 'Tab')) e.preventDefault()
     send({ kind, key: code, mod: toPygameMod(e), unicode: toUnicode(e) })
   }
   const onKeyDown = key('keydown')
