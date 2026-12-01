@@ -6,23 +6,22 @@ const cache = new Map<string, ApiIndex>()
 
 /** The engine's API index for the installed version (fetched from the world's worker once per version). */
 export function useApiIndex(runner: Runner, version: string | null, supported: boolean): ApiIndex | null {
-  const [index, setIndex] = useState<ApiIndex | null>(version ? (cache.get(version) ?? null) : null)
+  const [loaded, setLoaded] = useState<{ version: string; index: ApiIndex } | null>(null)
   useEffect(() => {
-    if (!version || !supported) return void setIndex(null)
-    const known = cache.get(version)
-    if (known) return void setIndex(known)
+    if (!version || !supported || cache.has(version)) return
     let stale = false
     void runner.rpc<string>('api').then((reply) => {
       if (stale || !reply.ok) return
       const parsed = parseIndex(reply.value)
       if (parsed) {
         cache.set(version, parsed)
-        setIndex(parsed)
+        setLoaded({ version, index: parsed })
       }
     })
     return () => {
       stale = true
     }
   }, [runner, version, supported])
-  return index
+  if (!version || !supported) return null
+  return cache.get(version) ?? (loaded?.version === version ? loaded.index : null)
 }

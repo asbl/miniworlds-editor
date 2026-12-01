@@ -57,7 +57,7 @@ export const studentDe = {
   'blocks.title': "Codebaustein auswählen und einfügen. Mit Tab wechselst du zwischen den markierten Feldern.",
   'blocks.noClass': "Setze den Cursor in die Klasse, zu der die neue Methode gehören soll, z. B. in classes/Figur.py.",
   'blocks.noSelf': 'Dieser Baustein verwendet self. Setze den Cursor in eine Methode mit dem Parameter self, z. B. act(self) oder on_setup(self).',
-  'blocks.register': "Für welches Objekt soll der Code ausgeführt werden? Der Editor fügt die Methode vor dem Start der Welt ein und verbindet sie mit dem gewählten Objekt.",
+  'blocks.register': "Für welches Objekt soll der Code ausgeführt werden? Der Editor fügt die Methode beim gewählten Objekt ein und verbindet sie damit – bei Objekten auf Programmebene vor dem Start der Welt, bei lokalen Objekten direkt nach ihrer Erzeugung.",
   'blocks.target': 'Objekt',
   'blocks.noTarget': "Setze den Cursor in eine Klasse oder erzeuge zuerst ein benanntes Objekt, z. B. schiff = Raumschiff((200, 440)). Dann kannst du die neue Methode diesem Objekt zuordnen.",
   'blocks.changed': 'Der Code hat sich während der Auswahl geändert. Bitte füge den Baustein noch einmal ein.',

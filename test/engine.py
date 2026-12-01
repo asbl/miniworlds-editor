@@ -1,17 +1,34 @@
 """Browser test of the engine helpers: execution trace and live numbers (later also API browser, events, costumes, toolbar).
 
-Needs network (Pyodide CDN, miniworlds from PyPI), `npm run build`, Python with Playwright.
+Needs network (Pyodide CDN), `npm run build`, Python with Playwright.
+Set MINIWORLDS_TEST_WHEEL to exercise a local miniworlds wheel in place of PyPI.
 Usage:  python test/engine.py [chromium|firefox]
 """
-import os, re, sys
+import atexit, json, os, re, shutil, sys
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
-from support import FILES_FIRST, ROOT, Server, check, console, eventually, failures, set_main, wait_ready
+from support import FILES_FIRST, ROOT, Server, check, console, copy_dist, eventually, failures, set_main, wait_ready
 
 BROWSER = sys.argv[1] if len(sys.argv) > 1 else "chromium"
 PORT = 4192
-server = Server(os.path.join(ROOT, "dist"), PORT).start()
+dist = Path(ROOT) / "dist"
+wheel_path = os.environ.get("MINIWORLDS_TEST_WHEEL")
+wheel_version = None
+if wheel_path:
+    wheel = Path(wheel_path)
+    wheel_version = wheel.name.split("-")[1]
+    dist = Path(copy_dist())
+    atexit.register(shutil.rmtree, dist)
+    shutil.copy2(wheel, dist / wheel.name)
+    config = dist / "config.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "miniworldsIndex": "/engine-index.json"}))
+    (dist / "engine-index.json").write_text(json.dumps({
+        "info": {"version": wheel_version},
+        "releases": {wheel_version: [{"url": wheel.name, "filename": wheel.name}]},
+    }))
+server = Server(dist, PORT).start()
 URL = f"http://localhost:{PORT}/"
 
 WORLD = '''import miniworlds as mw
@@ -224,6 +241,93 @@ with sync_playwright() as p:
     page.locator(".cm-line").filter(has_text=re.compile(r"^\s*pass$")).first.click()
     page.locator(".api-row", has_text="turn_left").first.click()
     check("a click inserts the call", eventually(lambda: "self.turn_left(" in page.locator(".cm-content").inner_text(), 5000))
+
+    # --- 10. objects-first: the object list and a registered sensor handler
+    OBJECTS = '''import miniworlds as mw
+
+def main():
+    world = mw.World(400, 300)
+    player = mw.Actor((10, 20))
+    door = mw.Actor((100, 100))
+    temporary = mw.Actor((150, 100))
+    if True:
+        del temporary
+
+    def spawn():
+        coin = mw.Actor((200, 200))
+
+    spawn()
+    world.run()
+    late = mw.Actor((300, 200))
+
+if __name__ == "__main__":
+    main()
+'''
+    page.get_by_role("tab", name="Dateien").click()
+    set_main(page, OBJECTS)
+    page.get_by_role("tab", name="Objekte").click()
+    check("the object list finds worlds, actors and local objects", eventually(lambda: page.locator(".object-row").count() == 6, 20000), page.locator(".sidebar").inner_text()[:300])
+    page.locator(".object-row", has_text="player").get_by_role("button", name="Reagieren auf …").click()
+    page.get_by_label("berührt ein anderes Objekt (Sensor)").check()
+    page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
+    check("the sensor dialog offers only objects that are in scope", eventually(lambda: page.locator("dialog[open] option").all_inner_texts() == ["door"], 5000), str(page.locator("dialog[open] option").all_inner_texts()))
+    page.locator("dialog[open] select").select_option("door")
+    page.locator("dialog[open]").get_by_role("button", name="Anlegen", exact=True).click()
+    check(
+        "the sensor handler stays inside main(), before run()",
+        eventually(lambda: re.search(r"^    @player\.register_sensor\(door\)\n    def on_detecting_door\(self, other\):\n        pass\n *\n    world\.run\(\)", page.locator(".cm-content").inner_text(), re.M), 10000),
+        page.locator(".cm-content").inner_text()[-300:],
+    )
+    page.locator(".object-row", has_text="player").get_by_role("button", name="Reagieren auf …").click()
+    page.get_by_label("berührt ein anderes Objekt (Sensor)").check()
+    page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
+    page.locator("dialog[open] select").select_option("door")
+    page.locator("dialog[open]").get_by_role("button", name="Anlegen", exact=True).click()
+    check("an existing sensor handler is shown, not written twice", eventually(lambda: page.locator("dialog", has_text="gibt es schon").count() == 1, 10000))
+    page.get_by_role("button", name="OK").click()
+    check("only one sensor handler", page.locator(".cm-content").inner_text().count("register_sensor(door)") == 1)
+
+    def add_message(receiver, message):
+        page.locator(".object-row", has=page.locator(".object-name", has_text=re.compile(f"^{receiver}$"))).get_by_role("button", name="Reagieren auf …").click()
+        page.get_by_label("Nachricht kommt an").check()
+        page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
+        page.get_by_label("Text der Nachricht").fill(message)
+        page.locator("dialog[open]").get_by_role("button", name="Anlegen", exact=True).click()
+
+    def editor_code():
+        return page.locator(".cm-content").inner_text()
+
+    add_message("player", "Start")
+    actor_start = '@player.register_message("Start")\n    def on_message(self, data):\n        pass'
+    check("player gets a payload handler", eventually(lambda: actor_start in editor_code(), 5000))
+    add_message("world", "Start")
+    world_start = '@world.register_message("Start")\n    def receive_start(self, data):\n        pass'
+    legacy_start = '@world.register\n    def on_message(self, message):\n        if message == "Start":'
+    check("world gets a compatible handler", eventually(lambda: world_start in editor_code() or (not wheel_version and legacy_start in editor_code()), 5000))
+
+    if world_start in editor_code():
+        add_message("world", "Stop")
+        world_stop = '@world.register_message("Stop")\n    def receive_stop(self, data):'
+        check("world can register a second message", eventually(lambda: world_stop in editor_code(), 5000))
+        program = editor_code().replace(actor_start, actor_start.removesuffix('pass') + 'print("Actor payload", data)')
+        program = program.replace(world_start, world_start.removesuffix('pass') + 'print("World payload", data)')
+        program = program.replace('    world.run()', '''    @world.register
+    def act(self):
+        if not getattr(self, "test_sent", False):
+            self.test_sent = True
+            self.send_message("Start", 42)
+
+    world.run()''')
+        compile(program, "main.py", "exec")
+        if page.locator(".toolbar .run.stop").count():
+            page.locator(".toolbar .run.stop").click()
+        page.locator(".toolbar .run:not(.stop):not(.queued)").wait_for()
+        page.get_by_role("tab", name="Dateien").click()
+        set_main(page, program)
+        page.locator(".toolbar .run").click()
+        check("the generated program starts", eventually(lambda: "Schritt 0" in info(page), 30000), console(page)[-300:])
+        page.locator(".mw-controls .primary-ish").click()
+        check("the generated handlers both receive the payload", eventually(lambda: "Actor payload 42" in console(page) and "World payload 42" in console(page), 10000), console(page)[-300:])
 
     check("no page errors", not errors, "; ".join(errors))
     browser.close()

@@ -1,5 +1,5 @@
 import { t, type Lang, type MessageKey } from '../i18n'
-import { evaluate, type Check, type CheckEnv } from './checks'
+import { evaluate, objectsFirst, type Check, type CheckEnv } from './checks'
 
 /** The part of a check that is still open (for `all`: the first part not met yet). */
 export function openPart(check: Check, env: CheckEnv): Check | null {
@@ -46,8 +46,17 @@ export function tipsFor(check: Check, env: CheckEnv, lang?: Lang): string[] {
       return keys('image', { cls: open.cls })
     case 'changed':
       return keys('changed', { path: open.path })
-    case 'handler':
-      return keys('handler', { prefix: open.prefix }, `handler.${open.tip ?? 'other'}`)
+    case 'sensor':
+      return keys('sensor', { receiver: open.receiver, target: open.target })
+    case 'handler': {
+      const sub = `handler.${open.tip ?? 'other'}`
+      if (objectsFirst(env)) {
+        const list = env.objects ?? []
+        const name = (list.find((o) => o.kind === 'actor') ?? list[0])?.name ?? 'objekt'
+        return keys(`${sub}.object`, { prefix: open.prefix, name })
+      }
+      return keys(sub, { prefix: open.prefix })
+    }
     case 'source':
       return keys('source', { text: open.contains }, `source.${open.tip ?? 'other'}`)
     case 'all':

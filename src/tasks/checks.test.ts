@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ClassModel } from '../uml/model'
+import { parseObjects } from '../uml/objects'
 import { EMPTY_FACTS, evaluate, hashText, needsMoves, parseCheck, type CheckEnv } from './checks'
 import { FactTracker } from './facts'
 
@@ -85,6 +86,29 @@ describe('evaluate', () => {
     expect(evaluate({ type: 'image', cls: 'Hai' }, e)).toBe(true)
     expect(evaluate({ type: 'image', cls: 'Fisch' }, e)).toBe(false)
     expect(evaluate({ type: 'image', cls: 'Wal' }, e)).toBe(false)
+  })
+  it('counts registered handlers in class and object projects', () => {
+    const objects = parseObjects('world = World()\nship = Actor()\n@ship.register\ndef act(self):\n    pass\n')
+    const withoutClasses = env({ model: { ...model(), classes: [] }, objects })
+    expect(evaluate({ type: 'handler', prefix: 'act' }, withoutClasses)).toBe(true)
+    expect(evaluate({ type: 'handler', prefix: 'on_key' }, withoutClasses)).toBe(false)
+    expect(evaluate({ type: 'method', cls: 'ship', name: 'act' }, withoutClasses)).toBe(true)
+    expect(evaluate({ type: 'method', cls: 'Actor', name: 'act' }, withoutClasses)).toBe(true) // the object's type counts too
+    expect(evaluate({ type: 'handler', prefix: 'on_key' }, env({ objects }))).toBe(false)
+    expect(evaluate({ type: 'method', cls: 'ship', name: 'act' }, env({ objects }))).toBe(true)
+  })
+
+  it('requires the selected receiver, target, file, scope and sensor decorator', () => {
+    const check = { type: 'sensor' as const, path: 'main.py', receiver: 'ship', target: 'door' }
+    const source = 'ship = Actor()\ndoor = Actor()\n@ship.register_sensor(door)\ndef ask_open_door(self, other):\n    pass\n'
+    const test = (doc: string, file = 'main.py') => evaluate(check, env({ objects: parseObjects(doc, file) }))
+    expect(parseCheck(check)).toEqual(check)
+    expect(test(source)).toBe(true)
+    expect(test(source, 'other.py')).toBe(false)
+    expect(test('def spawn():\n' + source.split('\n').map((line) => '    ' + line).join('\n'))).toBe(false)
+    expect(test(source.replace('@ship.register_sensor(door)', '@door.register_sensor(ship)'))).toBe(false)
+    expect(test(source.replace('register_sensor(door)', 'register_sensor(other)'))).toBe(false)
+    expect(test(source.replace('register_sensor(door)', 'register').replace('ask_open_door', 'on_detecting_left_border'))).toBe(false)
   })
   it('changed compares with the template text', () => {
     const original = 'class Fisch:\n    pass\n'

@@ -5,7 +5,8 @@ import { indentUnit } from '@codemirror/language'
 import { codeHighlighting } from './highlight'
 import { indentWithTab } from '@codemirror/commands'
 import { snippet } from '@codemirror/autocomplete'
-import { hasSelf, importChange, methodAnchor, registeredBlock, registrationSite, statementAnchor, type Block } from '../blocks/insert'
+import { hasSelf, importChange, methodAnchor, registeredBlock, statementAnchor, type Block } from '../blocks/insert'
+import { objectTargets, type ObjectKindOf } from '../uml/objects'
 import { infoDialog, openDialog } from './dialogs'
 import { python } from '@codemirror/lang-python'
 import { diagnosticCount, openLintPanel } from '@codemirror/lint'
@@ -201,6 +202,8 @@ export class EditorHost implements Surface {
   onProblems: (count: number) => void = () => {}
   /** A number was changed with the slider, the keys or the colour picker: apply it to the running world. */
   onNumberChange: () => void = () => {}
+  /** Which objects count as actors/worlds (from the class model and API index); undefined keeps the syntactic guess. */
+  objectKind: ObjectKindOf | undefined = undefined
   private numbers = numberTools(() => this.onNumberChange())
   private lastCount = -1
 
@@ -345,7 +348,7 @@ export class EditorHost implements Surface {
   insertBlock(block: Block, target?: string): boolean {
     const doc = this.view.state.doc.toString()
     const head = this.view.state.selection.main.head
-    const registered = target ? registeredBlock(doc, block, target) : null
+    const registered = target ? registeredBlock(doc, block, target, this.objectKind) : null
     if (target && !registered) return false
     const anchor = registered?.anchor ?? (block.kind === 'method' ? methodAnchor(doc, head) : statementAnchor(doc, head))
     if (!anchor) return false
@@ -369,13 +372,19 @@ export class EditorHost implements Surface {
     if (block.kind === 'statement') return infoDialog(t('blocks.button'), t('blocks.noSelf'))
     const before = this.view.state.doc.toString()
     const file = this.current
-    const { targets } = registrationSite(before)
+    const targets = objectTargets(before, this.objectKind)
     if (!targets.length) return infoDialog(t('blocks.button'), t('blocks.noTarget'))
+    const label = (target: (typeof targets)[number]) =>
+      `${target.name} (${target.typeName})${target.scope ? ` · ${target.scope}` : ''}`
+    // Keep plain names as values for the common case; only ambiguous names need the line-qualified id.
+    const counts = new Map<string, number>()
+    for (const target of targets) counts.set(target.name, (counts.get(target.name) ?? 0) + 1)
+    const valueOf = (target: (typeof targets)[number]) => (counts.get(target.name) === 1 ? target.name : target.id)
     const choice = await openDialog({
       title: t('blocks.button'),
       message: t('blocks.register'),
-      fields: [{ kind: 'select', key: 'target', label: t('blocks.target'), initial: targets[0]!.name,
-        options: targets.map(({ name, className }) => ({ value: name, label: `${name} (${className})` })) }],
+      fields: [{ kind: 'select', key: 'target', label: t('blocks.target'), initial: valueOf(targets[0]!),
+        options: targets.map((target) => ({ value: valueOf(target), label: label(target) })) }],
     })
     if (!choice) return
     // Let the modal unmount before focusing the editor and selecting snippet fields.
@@ -383,7 +392,7 @@ export class EditorHost implements Surface {
     if (file !== this.current || before !== this.view.state.doc.toString()) {
       return infoDialog(t('blocks.button'), t('blocks.changed'))
     }
-    this.insertBlock(block, String(choice.target))
+    if (!this.insertBlock(block, String(choice.target))) return void infoDialog(t('blocks.button'), t('blocks.changed'))
   }
 
   /** Insert text at the cursor (or replace the selection) of the file shown. */

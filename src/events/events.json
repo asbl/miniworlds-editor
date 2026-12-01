@@ -11,6 +11,7 @@
   {"id": "worldMove", "group": "mouse", "applies": ["world"], "method": "on_mouse_motion", "code": "def on_mouse_motion(self, position):\n    ${1:pass}"},
   {"id": "touchClass", "group": "sense", "applies": ["actor"], "param": "class", "method": "on_detecting_{cls}", "code": "def on_detecting_{cls}(self, other):\n    ${1:pass}"},
   {"id": "touchAny", "group": "sense", "applies": ["actor"], "method": "on_detecting_actor", "code": "def on_detecting_actor(self, other):\n    ${1:pass}"},
+  {"id": "sensor", "group": "sense", "applies": ["actor"], "param": "object", "method": "on_detecting_{object}", "code": "def on_detecting_{object}(self, other):\n    ${1:pass}"},
   {"id": "leaveClass", "group": "sense", "applies": ["actor"], "param": "class", "method": "on_not_detecting_{cls}", "code": "def on_not_detecting_{cls}(self, other):\n    ${1:pass}"},
   {"id": "border", "group": "sense", "applies": ["actor"], "method": "on_detecting_borders", "code": "def on_detecting_borders(self, borders):\n    ${1:self.bounce_from_border(borders)}"},
   {"id": "offWorld", "group": "sense", "applies": ["actor"], "method": "on_detecting_not_on_world", "code": "def on_detecting_not_on_world(self):\n    ${1:self.remove()}"},

@@ -1,4 +1,5 @@
 import type { ClassModel } from '../uml/model'
+import type { ModelObject } from '../uml/objects'
 import { classSource } from '../uml/model'
 import { classImagePath } from '../project/classImage'
 
@@ -20,6 +21,7 @@ export type Check =
   | { type: 'image'; cls: string } // …whose source sets a picture
   | { type: 'changed'; path: string; hash: string } // the file differs from the template's version (hash of that)
   | { type: 'handler'; prefix: string; tip?: string } // some class has a method whose name starts with this (on_key_pressed, on_detecting, ...)
+  | { type: 'sensor'; path: string; receiver: string; target: string; scope?: string }
   | { type: 'source'; contains: string; tip?: string } // some Python file contains this text
   | { type: 'all'; of: Check[] }
 
@@ -41,7 +43,12 @@ export interface CheckEnv {
   model: ClassModel | null
   /** Python sources as the pupil sees them now. */
   files: Record<string, string>
+  /** Named instances with their registered handlers. */
+  objects?: readonly ModelObject[]
 }
+
+export const objectsFirst = (env: CheckEnv): boolean =>
+  !!env.objects?.length && !env.model?.classes.some((c) => c.kind === 'actor' || c.kind === 'world')
 
 /** Short stable hash of a text (not for security: it only notices that a file changed). */
 export function hashText(text: string): string {
@@ -71,8 +78,11 @@ export function evaluate(check: Check, env: CheckEnv): boolean {
       return env.output.includes(check.contains)
     case 'class':
       return env.model?.classes.some((c) => c.name === check.name) ?? false
-    case 'method':
-      return env.model?.classes.find((c) => c.name === check.cls)?.methods.some((m) => m.name === check.name) ?? false
+    case 'method': {
+      if (env.model?.classes.find((c) => c.name === check.cls)?.methods.some((m) => m.name === check.name)) return true
+      return env.objects?.some((o) => (o.name === check.cls || o.typeName === check.cls) &&
+        o.handlers.some((h) => h.name === check.name)) ?? false
+    }
     case 'image': {
       const cls = env.model?.classes.find((c) => c.name === check.cls)
       return cls ? classImagePath(classSource(cls, env.files)) !== null : false
@@ -82,7 +92,16 @@ export function evaluate(check: Check, env: CheckEnv): boolean {
       return typeof text === 'string' && hashText(text) !== check.hash
     }
     case 'handler':
-      return env.model?.classes.some((c) => c.methods.some((m) => m.name.startsWith(check.prefix))) ?? false
+      return (
+        (env.model?.classes.some((c) => c.methods.some((m) => m.name.startsWith(check.prefix))) ?? false) ||
+        (env.objects?.some((o) => o.handlers.some((h) => h.decorator === 'register' && h.name.startsWith(check.prefix))) ?? false)
+      )
+    case 'sensor': {
+      const receivers = env.objects?.filter((o) => o.file === check.path && o.name === check.receiver &&
+        o.scope === (check.scope ?? null)) ?? []
+      return receivers.length === 1 && receivers[0]!.handlers.some((h) =>
+        h.decorator === 'register_sensor' && h.argument === check.target)
+    }
     case 'source':
       return Object.entries(env.files).some(([path, text]) => path.endsWith('.py') && text.includes(check.contains))
     case 'all':
@@ -120,6 +139,10 @@ export function parseCheck(raw: unknown, depth = 0): Check | null {
       return str(r.path) && str(r.hash) ? { type: 'changed', path: r.path, hash: r.hash } : null
     case 'handler':
       return str(r.prefix) ? { type: 'handler', prefix: r.prefix, ...(str(r.tip) ? { tip: r.tip } : {}) } : null
+    case 'sensor':
+      return str(r.path) && str(r.receiver) && str(r.target)
+        ? { type: 'sensor', path: r.path, receiver: r.receiver, target: r.target, ...(str(r.scope) ? { scope: r.scope } : {}) }
+        : null
     case 'source':
       return str(r.contains) ? { type: 'source', contains: r.contains, ...(str(r.tip) ? { tip: r.tip } : {}) } : null
     case 'all': {

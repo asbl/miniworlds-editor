@@ -317,6 +317,26 @@ input[type=text], input[type=search], select {
 .uml-item.static { font-style: italic; }
 .uml-more { padding: 0 6px; color: var(--muted); font-size: 11px; }
 
+.object-panel { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 10px; }
+.object-file { margin-bottom: 10px; }
+.object-file-name { margin: 4px 0; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.object-list, .object-handlers { list-style: none; margin: 0; padding: 0; }
+.object-row { border: 1px solid var(--border); border-radius: 4px; margin: 4px 0; padding: 4px 6px; }
+.object-row.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
+.object-head { display: flex; align-items: center; gap: 4px; }
+.object-open { display: flex; flex: 1; align-items: center; gap: 5px; min-width: 0; border: 0; padding: 1px 2px; background: none; text-align: left; }
+.object-name { font-weight: 600; overflow-wrap: anywhere; }
+.object-type { color: var(--muted); font: 11px ui-monospace, monospace; }
+.object-kind { font-size: 10px; padding: 0 5px; border-radius: 8px; background: var(--panel); }
+.object-kind.world { color: #16a34a; }
+.object-kind.actor { color: #2563eb; }
+.object-react { flex: none; padding: 2px 6px; border: 1px solid var(--border); font-size: 11px; }
+.object-scope { margin: 1px 0 3px; font-size: 11px; color: var(--muted); }
+.object-handlers { padding-left: 8px; border-left: 1px solid var(--border); }
+.object-handler { display: flex; gap: 6px; width: 100%; border: 0; background: none; text-align: left; padding: 1px 2px; font-size: 11px; }
+.object-handler-decorator { color: var(--accent); font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.object-handler-name { color: var(--muted); }
+
 .tasks { padding: 4px 10px; overflow: auto; }
 .tasks ol { margin: 4px 0 2px; padding-left: 20px; font-size: 13px; }
 .tasks li { margin: 2px 0; }

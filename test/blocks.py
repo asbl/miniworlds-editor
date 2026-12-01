@@ -95,6 +95,72 @@ with sync_playwright() as p:
     expect(page.locator(".cm-content")).to_contain_text("    def on_setup(self):")
     print("ok   missing instances get an explanation; class methods still insert directly", flush=True)
 
+    # Objects-first: chained constructors are real targets and get a handler before run().
+    set_main(page, "import miniworlds\nworld = miniworlds.World(620, 380)\nclick_area = miniworlds.Rectangle.from_topleft((320, 88), 250, 210)\nworld.run()\n")
+    page.keyboard.press("Control+Home")
+    button.click()
+    page.get_by_role("menuitem", name="In jedem Schritt (act)", exact=True).click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_be_visible()
+    assert dialog.locator("option").all_text_contents() == ["world (World)", "click_area (Rectangle)"]
+    dialog.get_by_label("Objekt").select_option("click_area")
+    dialog.get_by_role("button", name="OK", exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator(".cm-content")).to_be_focused()
+    page.keyboard.type("self.move(2)")
+    text = "\n".join(page.locator(".cm-line").all_text_contents())
+    assert "@click_area.register\ndef act(self):\n    self.move(2)\n\nworld.run()" in text, text
+    print("ok   chained constructors are offered and registered before run", flush=True)
+
+    # A local object gets its handler right after the assignment, inside the function.
+    set_main(page, "world = World()\n\ndef fire():\n    bullet = Circle((1, 2))\n\nworld.run()\n")
+    page.keyboard.press("Control+Home")
+    button.click()
+    page.get_by_role("menuitem", name="In jedem Schritt (act)", exact=True).click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_be_visible()
+    options = dialog.locator("option").all_text_contents()
+    assert "bullet (Circle) · fire" in options, options
+    dialog.get_by_label("Objekt").select_option("bullet")
+    dialog.get_by_role("button", name="OK", exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator(".cm-content")).to_be_focused()
+    page.keyboard.type("self.move(3)")
+    text = "\n".join(page.locator(".cm-line").all_text_contents())
+    assert "def fire():\n    bullet = Circle((1, 2))\n\n    @bullet.register\n    def act(self):\n        self.move(3)\n\nworld.run()" in text, text
+    print("ok   function-local objects get their handler after the assignment", flush=True)
+
+    # A loop variable with an existing handler is a valid target; a bare one without a place is not.
+    set_main(page, "pipes = []\npipes.append(Actor())\nfor pipe in pipes:\n    @pipe.register\n    def act(self):\n        pass\n")
+    page.keyboard.press("Control+Home")
+    button.click()
+    page.get_by_role("menuitem", name="Beim Erzeugen vorbereiten (on_setup)", exact=True).click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_be_visible()
+    options = dialog.locator("option").all_text_contents()
+    assert "pipe (Actor) · for pipe" in options, options
+    dialog.get_by_label("Objekt").select_option("pipe")
+    dialog.get_by_role("button", name="OK", exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator(".cm-content")).to_be_focused()
+    page.keyboard.type("self.setup()")
+    text = "\n".join(page.locator(".cm-line").all_text_contents())
+    assert "    def act(self):\n        pass\n\n    @pipe.register\n    def on_setup(self):\n        self.setup()" in text, text
+    print("ok   loop variables use their existing handler as the insertion site", flush=True)
+
+    set_main(page, "pipes = []\npipes.append(Actor())\nfor pipe in pipes:\n    pass\n")
+    page.keyboard.press("Control+Home")
+    button.click()
+    page.get_by_role("menuitem", name="In jedem Schritt (act)", exact=True).click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_contain_text("erzeuge zuerst ein benanntes Objekt")
+    dialog.get_by_role("button", name="OK", exact=True).click()
+    print("ok   loop variables without an insertion site are not offered", flush=True)
+
+    # Back to a class context: the crowded-tabs check below inserts a statement that uses `self`.
+    set_main(page, "class A:\n    def act(self):\n        pass\n")
+    page.keyboard.press("Control+End")
+
     # Many long file names scroll without pushing the block button out of reach.
     page.set_viewport_size({"width": 390, "height": 860})
     page.evaluate("""() => {
