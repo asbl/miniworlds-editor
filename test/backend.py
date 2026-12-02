@@ -180,8 +180,11 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
                 public_context = browser.new_context()
                 preview = public_context.new_page()
                 preview.goto(API + '/player?public=browser-public-preview')
-                preview.frame_locator('#editor-preview').locator('.cm-content').wait_for()
-                check('public snapshot opens without credentials using the full editor', eventually(lambda: 'edited in editor' in preview.frame_locator('#editor-preview').locator('.cm-content').inner_text()))
+                player = preview.frame_locator('#editor-preview').locator('.gallery-play')
+                player.wait_for()
+                check('public snapshot opens without credentials in the gallery player', player.get_attribute('data-phase') is not None)
+                check('public player exposes no editor panels', preview.frame_locator('#editor-preview').locator('.cm-editor').count() == 0)
+                check('public snapshot runs in the gallery player', eventually(lambda: 'edited in editor' in preview.frame_locator('#editor-preview').locator('.console-lines').inner_text(), 150000))
                 public_context.close()
 
                 page.get_by_role('button', name='Mit Passwort schützen', exact=True).click()
