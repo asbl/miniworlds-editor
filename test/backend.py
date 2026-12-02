@@ -4,6 +4,8 @@ BACKEND_ROOT may point to a miniworlds-editor-backend checkout; default: the sib
 All data and servers are temporary. No production accounts or projects are accessed.
 """
 import base64
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -12,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import quote
 
 import httpx
 from playwright.sync_api import sync_playwright
@@ -23,6 +26,34 @@ EDITOR = Path(__file__).resolve().parents[1]
 BACKEND = Path(os.environ.get('BACKEND_ROOT', EDITOR.parent / 'miniworlds-editor-backend'))
 API = 'http://127.0.0.1:8199'
 URL = 'http://localhost:4189/'
+LTI_SECRET = 'browser-test-bridge'
+
+
+def lti_assertion(binding: str, link: str) -> str:
+    """Dieselbe Form wie miniworlds-lti/app/assertion.py, gegen das echte Backend."""
+    body = base64.urlsafe_b64encode(json.dumps(
+        {'b': binding, 'l': link, 'e': int(time.time()) + 60}, separators=(',', ':')
+    ).encode()).rstrip(b'=').decode()
+    return f'{body}.{hmac.new(LTI_SECRET.encode(), body.encode(), hashlib.sha256).hexdigest()}'
+
+
+# Records every topbar text during a navigation. A Moodle start must never show the previous project.
+TOPBAR_WATCH = """
+(() => {
+  window.__topbar = [];
+  const record = () => {
+    const text = document.querySelector('.topbar')?.innerText || '';
+    if (text && window.__topbar[window.__topbar.length - 1] !== text) window.__topbar.push(text);
+  };
+  const attach = () => {
+    new MutationObserver(record).observe(document.documentElement, {subtree: true, childList: true, characterData: true});
+    record();
+    const timer = setInterval(record, 50);
+    setTimeout(() => clearInterval(timer), 15000);
+  };
+  if (document.documentElement) attach(); else document.addEventListener('DOMContentLoaded', attach);
+})();
+"""
 
 with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as temporary:
     root = Path(temporary)
@@ -30,6 +61,7 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
     env = {**os.environ, 'SECRET_KEY': 'isolated-browser-test', 'DATABASE_URL': f'sqlite:///{root}/app.db',
            'MEDIA_ROOT': str(root / 'media'), 'MINIWORLDS_GIT_ROOT': str(root / 'git'),
            'ADMIN_EMAIL': 'admin@example.test', 'ADMIN_PASSWORD': 'test-password', 'COOKIE_SECURE': '0',
+           'LTI_BRIDGE_SECRET': LTI_SECRET,
            'FRONTEND_ORIGINS': URL.rstrip('/'), 'EDITOR_URL':URL.rstrip('/'), 'PYTHONPATH': os.pathsep.join([str(BACKEND), str(root), os.environ.get('PYTHONPATH', '')])}
     log = (root / 'backend.log').open('w+')
     proc = subprocess.Popen([sys.executable, '-m', 'uvicorn', 'fixture:app', '--host', '127.0.0.1', '--port', '8199'], env=env, stdout=log, stderr=log)
@@ -44,6 +76,7 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
             else:
                 log.seek(0); raise RuntimeError(log.read())
             check('backend declares a compatible protocol', api.get('/api/compatibility').json()['api'] == {'min':1,'max':1})
+            check('backend offers LTI binding', 'lti-bind' in api.get('/api/compatibility').json().get('capabilities', []))
             check('incompatible clients receive an update instruction', api.get('/api/player/config', headers={'X-Miniworlds-API':'999'}).status_code == 426)
             def request(path, body, method='POST', headers=None):
                 response = api.request(method, path, json=body, headers=headers)
@@ -262,6 +295,31 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
                 other_page.reload()
                 check('readonly projects lock the editor', eventually(lambda: other_page.locator('.cm-content').get_attribute('contenteditable') == 'false' and 'Schreibgeschützt' in other_page.locator('.backend-panel').inner_text()))
                 check('readonly is enforced on the server too', api.put('/api/play/save', headers=child_auth, json={'source': 'forbidden'}).status_code == 403)
+
+                # Moodle start: the assertion is redeemed before any local project is opened. A previous
+                # project on this device (here: "Mein Projekt") must never appear in the topbar.
+                moodle_link = request('/api/teacher/projects', {
+                    'access_mode': 'moodle_link', 'template_project_id': source['id'],
+                }, headers=teacher)['projects'][0]['code']
+                moodle = browser.new_context(locale='de-DE'); moodle.add_init_script(FILES_FIRST)
+                moodle_page = moodle.new_page()
+                moodle_page.on('pageerror', lambda error: errors.append(str(error)))
+                moodle_page.goto(URL); moodle_page.wait_for_selector('.cm-content')
+                check('LTI test starts with a local project', 'Mein Projekt' in moodle_page.inner_text('.topbar'))
+                moodle_page.add_init_script(TOPBAR_WATCH)
+                # a different query forces a full load; only the hash would be a same-document navigation
+                moodle_page.goto(URL + '?moodle=1#lti=' + quote(lti_assertion('moodle-test-1', moodle_link), safe=''))
+                check('LTI start opens the server project', eventually(lambda: 'Server-Projekt' in moodle_page.inner_text('.topbar')))
+                check('LTI start removes the assertion from the address', 'lti=' not in moodle_page.evaluate('location.hash'))
+                seen = moodle_page.evaluate('window.__topbar || []')
+                check('LTI start never shows the previous local project', not any('Mein Projekt' in text for text in seen), str(seen))
+                # An expired/refused assertion must not fall back to the previous project either.
+                moodle_page.goto(URL + '?moodle=2#lti=ungueltig')
+                check('refused LTI start asks for a code', eventually(lambda: moodle_page.locator('.backend-dialog').count() == 1))
+                check('refused LTI start opens a neutral project instead of the previous server project',
+                      eventually(lambda: 'Mein Projekt 2' in moodle_page.inner_text('.topbar') and 'Server-Projekt' not in moodle_page.inner_text('.topbar')))
+                moodle.close()
+
                 check('no browser exceptions', errors == [], str(errors))
                 other.close(); context.close(); browser.close()
     finally:

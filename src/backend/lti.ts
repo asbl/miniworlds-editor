@@ -14,9 +14,15 @@ function entries(hash: string): [string, string][] {
   })
 }
 
-/** The assertion from the address, or null when there is none. */
+/** The assertion from the address, or null when there is none (or it is not valid percent-encoding). */
 export function ltiAssertion(hash: string): string | null {
-  for (const [key, value] of entries(hash)) if (key === KEY && value) return decodeURIComponent(value.replace(/\+/g, ' '))
+  for (const [key, value] of entries(hash)) if (key === KEY && value) {
+    try {
+      return decodeURIComponent(value.replace(/\+/g, ' '))
+    } catch {
+      return null
+    }
+  }
   return null
 }
 

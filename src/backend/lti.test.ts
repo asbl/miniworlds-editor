@@ -24,6 +24,7 @@ describe('start aus Moodle', () => {
     expect(ltiAssertion('#play=x&lti=abc.def')).toBe('abc.def')
     expect(ltiAssertion('lti=abc.def')).toBe('abc.def')
     expect(ltiAssertion('#play=x')).toBeNull()
+    expect(ltiAssertion('#lti=%')).toBeNull()
     expect(ltiAssertion('')).toBeNull()
     expect(withoutLti('#lti=abc.def')).toBe('')
     expect(withoutLti('#lti=abc.def&play=x')).toBe('#play=x')
