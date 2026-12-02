@@ -417,6 +417,27 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   // First start: reopen the last project, else the first one, else create a starter project; then open the task of the link.
   useEffect(() => {
     void (async () => {
+      // A Moodle start must be handled before anything is opened: otherwise the editor would briefly show
+      // the last project on this device (shared computers!) until the assertion is exchanged.
+      const assertion = ltiAssertion(location.hash)
+      if (assertion) history.replaceState(null, '', location.pathname + location.search + withoutLti(location.hash))
+      if (backend && assertion) {
+        closeOverlay()
+        try {
+          const result = await backend.claimExternal(assertion)
+          setBackendDialog(null)
+          await show(result.name)
+        } catch {
+          // Never fall back to the last project. A fresh starter is neutral; then ask for the code.
+          // No version lookup here: the dialog should appear at once, even on a slow network.
+          const neutral = await uniqueProjectName(store, t('project.untitled'))
+          await createStarterProject(store, neutral, 'project', null)
+          codeStarter.current = neutral
+          await show(neutral)
+          setBackendDialog('claim')
+        }
+        return
+      }
       // an older kind of project link (`#project=…`, handed out before the play links): open it as a copy of its own
       const legacy = hasLegacyLink(location.hash) ? location.hash : null
       const joinCode = parseInviteHash(location.hash)
@@ -449,22 +470,6 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       if (joinCode) await joinRoom(joinCode).catch((error) => infoDialog(t('dialog.error'), error instanceof Error ? error.message : String(error)))
       if (legacyFailed) await infoDialog(t('dialog.error'), t('share.legacyFailed'))
       else if (launch) await openLaunch(launch).catch((error) => infoDialog(t('dialog.error'), error instanceof Error ? error.message : String(error)))
-      const assertion = backend ? ltiAssertion(location.hash) : null
-      if (backend && assertion) {
-        // from Moodle: the assertion replaces the code dialog, and leaves the address at once
-        codeStarter.current = firstProject.current
-        firstProject.current = null
-        history.replaceState(null, '', location.pathname + location.search + withoutLti(location.hash))
-        closeOverlay()
-        try {
-          const result = await backend.claimExternal(assertion)
-          await starterClaimed()
-          setBackendDialog(null)
-          await show(result.name)
-        } catch {
-          setBackendDialog('claim') // expired or refused: the visitor enters their own code
-        }
-      }
       if (backend && !assertion && new URLSearchParams(location.search).get('project-code') === '1') {
         codeStarter.current = firstProject.current // a first visit by this link: as with the tile on the welcome card
         firstProject.current = null

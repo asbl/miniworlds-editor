@@ -235,9 +235,12 @@ LTI-Dienst wechseln — **keine eigene Löschroutine nötig**. Bestehende Projek
 - **Umgesetzt:** Modul `src/backend/lti.ts` liest beim Start `#lti=` (`ltiAssertion`), entfernt es mit
   `history.replaceState` augenblicklich aus der Adresse (`withoutLti`) und reicht es an
   `BackendProjects.claimExternal` weiter; die Antwort ist identisch mit `/api/claim`, der weitere Weg ist
-  derselbe. Schlägt der Austausch fehl (abgelaufene Zusicherung), erscheint der gewohnte Code-Dialog.
-  Was nach einem angenommenen Code geschieht — das unberührte Startprojekt entfernen — steckt jetzt in
-  einer gemeinsamen Funktion `starterClaimed`, die auch der Start über `?project-code=1` nutzt.
+  derselbe. Die Zusicherung wird **vor** dem automatischen Öffnen des zuletzt benutzten Projekts
+  verarbeitet; so erscheint auf einem geteilten Rechner nie kurz das Projekt des Vorgängers. Schlägt der
+  Austausch fehl (abgelaufene Zusicherung), wird ein neutrales Startprojekt geöffnet und der gewohnte
+  Code-Dialog gezeigt. Was nach einem angenommenen Code geschieht — das unberührte Startprojekt
+  entfernen — steckt jetzt in einer gemeinsamen Funktion `starterClaimed`, die auch der Start über
+  `?project-code=1` nutzt.
 - Kein neuer Dialog: schlägt die Zusicherung fehl, erscheint der heutige Code-Dialog (`?project-code=1`).
 - Tests: Vitest für das Modul (Zusicherung vorhanden/abgelaufen/fehlend), dazu ein Durchlauf in
   `test/backend.py` gegen ein lokales Backend.
