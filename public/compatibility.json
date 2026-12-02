@@ -20,6 +20,7 @@
   },
   "capabilities": [
     "read-only-preview",
+    "gallery-player",
     "project-files",
     "code-passwords"
   ],
