@@ -270,6 +270,25 @@ describe('Runner', () => {
     expect(workers).toHaveLength(2)
   })
 
+  it('a second run waits for the first one instead of taking over its waiter', async () => {
+    const { runner, workers } = setup()
+    await bootReady(runner, workers)
+    const runs = () => workers[0]?.sent.filter((m) => m.type === 'run') ?? []
+    const first = runner.run({}, 'main.py', config)
+    await tick()
+    const second = runner.run({}, 'second.py', config)
+    await tick()
+    expect(runs()).toHaveLength(1) // the second program does not start on top of the first
+    workers[0]?.emit({ type: 'exit', error: null, changed: {}, deleted: [] })
+    expect((await first).stopped).toBe(false)
+    await tick()
+    await tick()
+    expect(runs()).toHaveLength(2)
+    expect(runs()[1]?.entry).toBe('second.py')
+    workers[0]?.emit({ type: 'exit', error: null, changed: {}, deleted: [] })
+    expect((await second).stopped).toBe(false)
+  })
+
   it('starts a scenario run and reports readiness', async () => {
     const { runner, workers } = setup()
     await bootReady(runner, workers)

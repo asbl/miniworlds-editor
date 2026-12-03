@@ -98,6 +98,8 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
   private bootedKey: string | null = null
   private boot: { key: string; promise: Promise<void>; waiter: Waiter<void> } | null = null
   private runWaiter: Waiter<RunResult> | null = null
+  private runBusy = false
+  private runQueue: Array<() => void> = []
   private stopWaiter: Waiter<FileChanges> | null = null
   private rpcWaiters = new Map<number, { resolve: (reply: RpcReply) => void; timer: ReturnType<typeof setTimeout> }>()
   private snapshotWaiters = new Map<number, (png: ArrayBuffer | null) => void>()
@@ -351,8 +353,24 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     }
   }
 
-  /** Runs `entry` with the given project files. Resolves when the program ends (or is stopped). */
+  /**
+   * Runs `entry` with the given project files. Resolves when the program ends (or is stopped).
+   * One program at a time: a second call waits until the first one has ended, instead of taking over its waiter.
+   */
   async run(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean } = {}): Promise<RunResult> {
+    if (this.runBusy) await new Promise<void>((resolve) => this.runQueue.push(resolve))
+    this.runBusy = true
+    try {
+      return await this.startRun(files, entry, config, options)
+    } finally {
+      // hand the turn to a waiting run (it keeps the flag) or hand it back
+      const next = this.runQueue.shift()
+      if (next) next()
+      else this.runBusy = false
+    }
+  }
+
+  private async startRun(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean }): Promise<RunResult> {
     if (this.state.phase === 'running' || this.state.phase === 'stopping') await this.stop()
     await this.ensureBooted(config)
     const worker = this.worker
