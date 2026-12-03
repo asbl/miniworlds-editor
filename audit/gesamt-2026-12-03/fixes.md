@@ -102,13 +102,13 @@ thematische Aufteilung ist damit hinfällig. Aus der P3-Liste sind die billigen 
 
 Prüfung: `tsc --noEmit`, 745 Tests in 78 Dateien, `npm run build`, `npm run size` (SHELL 544,8 KB gzip).
 
-## Offen geblieben
+## Inspector-Sprung (erledigt am 3.12., Commit `e87c3db`)
 
-Im Arbeitsbaum liegen weiter fünf Dateien einer anderen Sitzung (`WorldPanel.tsx`, `style.css`,
-`i18n/student.*`, `test/miniworlds.py`): ein fester Platz für den Inspector, damit das Auswählen einer
-Figur die Welt nicht verschiebt. **Ihr eigener neuer Test schlägt fehl** — die Leinwand springt beim
-ersten Auswählen um 33 px nach oben (`selecting an actor does not move the world`, 275,6 → 242,2). Die
-Änderung ist deshalb nicht committet.
+Die fünf Dateien einer anderen Sitzung (`WorldPanel.tsx`, `style.css`, `i18n/student.*`, `test/miniworlds.py`)
+waren zunächst nicht committet: Der Test `selecting an actor does not move the world` schlug fehl, die
+Leinwand sprang beim ersten Auswählen um 33 px nach oben (275,6 → 242,2). Ursache war der Test selbst — er maß,
+bevor der Inspector eingehängt war, und verglich dann zwei verschiedene Layouts. Er wartet jetzt auf `.inspector`,
+danach war die Änderung grün (`test/miniworlds.py`, `test/world.py`, `test/responsive.py`).
 
 ## P3 — Sicherheit
 
@@ -131,3 +131,18 @@ Relay** selbst (Join/Leave als eigene Nachricht), sodass eine Nur-Lese-Verbindun
 Beides ist mehr als ein P3 und bleibt offen. Der Befund bleibt also bestehen: ein Beobachter mit dem Nur-Lese-Link
 kann unter seinem eigenen Namen gefälschte Cursor- und Konsolenzeilen einspielen — ohne Rechtegewinn und ohne
 Datenabfluss, aber sichtbar für die Klasse.
+
+## P3 — Prüfsummen beim Selbst-Hosting (erledigt am 3.12.)
+
+`scripts/selfhost.mjs` hat die sechs Kern-Dateien von Pyodide und `pyodide-lock.json` ungeprüft übernommen: nur die
+Pakete trugen eine Summe, und die steht im Lockfile — das selbst ohne Prüfung ankam. Ein Spiegel, ein Proxy oder ein
+kompromittiertes CDN hätte also `pyodide.asm.wasm` austauschen können, ohne dass der Lauf etwas merkt.
+
+Jetzt liegen die Summen im Repository ([pins.mjs](../../scripts/pins.mjs), [pyodide-pins.json](../../scripts/pyodide-pins.json)).
+Fehlt ein Pin für die laufende `PYODIDE_VERSION`, bricht das Skript ab, statt eine ungeprüfte Datei auszuliefern; die
+Pins gelten nur für die eingetragene Version, ein Versionswechsel erzwingt also neue Summen. `--update-pins` schreibt
+sie nach einem bewussten Download neu (`docs/deploy.md`, Abschnitt Offline und Updates).
+
+Prüfung: normaler Lauf nutzt die Pins; ein verfälschter Pin endet mit `pyodide.asm.wasm: checksum mismatch`, ein
+fehlender Pin mit `no pinned checksum for Pyodide 0.29.5`; `scripts/pins.test.mjs` (3 Tests), `tsc --noEmit`,
+748 Tests in 79 Dateien.
