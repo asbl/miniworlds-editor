@@ -76,7 +76,10 @@ def _flush(force: bool = False) -> None:
     _state.calls.clear()
     _state.ignored.clear()
     if _state.notify:
-        _state.notify("trace", payload)
+        try:
+            _state.notify("trace", payload)
+        except Exception:  # noqa: BLE001 - the page may be gone already; the program keeps running either way
+            pass
 
 
 def _record(method) -> None:
@@ -149,8 +152,11 @@ def install(notify, root: str = "/project") -> None:
 
         def traced_call(method, arguments, allow_none=True):
             if _state.on:
-                _record(method)
-                _flush()
+                try:
+                    _record(method)
+                    _flush()
+                except Exception:  # noqa: BLE001 - a diagnostic must never break the program
+                    pass
             return original_call(method, arguments, allow_none)
 
         method_caller.call_method = traced_call
