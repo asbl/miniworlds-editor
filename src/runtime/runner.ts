@@ -102,8 +102,9 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
   private rpcWaiters = new Map<number, { resolve: (reply: RpcReply) => void; timer: ReturnType<typeof setTimeout> }>()
   private snapshotWaiters = new Map<number, (png: ArrayBuffer | null) => void>()
   private nextRpc = 1
-  private installWaiters = new Map<string, Waiter<{ ok: boolean; error?: string }>>()
-  private installTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private installWaiters = new Map<number, Waiter<{ ok: boolean; error?: string }>>()
+  private installTimers = new Map<number, ReturnType<typeof setTimeout>>()
+  private nextInstall = 1
   private bootTimer: ReturnType<typeof setTimeout> | null = null
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private stopTimer: ReturnType<typeof setTimeout> | null = null
@@ -216,8 +217,8 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     this.runWaiter = null
     this.stopWaiter?.resolve(NO_CHANGES)
     this.stopWaiter = null
-    for (const [requirement, waiter] of this.installWaiters) {
-      const timer = this.installTimers.get(requirement)
+    for (const [id, waiter] of this.installWaiters) {
+      const timer = this.installTimers.get(id)
       if (timer !== undefined) clearTimeout(timer)
       waiter.resolve({ ok: false, error: reason })
     }
@@ -339,11 +340,11 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
         break
       }
       case 'installed': {
-        const waiter = this.installWaiters.get(message.requirement)
-        const timer = this.installTimers.get(message.requirement)
+        const waiter = this.installWaiters.get(message.id)
+        const timer = this.installTimers.get(message.id)
         if (timer !== undefined) clearTimeout(timer)
-        this.installTimers.delete(message.requirement)
-        this.installWaiters.delete(message.requirement)
+        this.installTimers.delete(message.id)
+        this.installWaiters.delete(message.id)
         waiter?.resolve({ ok: message.ok, error: message.error })
         break
       }
@@ -405,10 +406,12 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     }
     const worker = this.worker
     if (!worker) return { ok: false, error: t('run.cancelled') }
-    const done = new Promise<{ ok: boolean; error?: string }>((resolve, reject) => this.installWaiters.set(requirement, { resolve, reject }))
+    // per request, not per requirement: a second install of the same package must not take over the first one's waiter
+    const id = this.nextInstall++
+    const done = new Promise<{ ok: boolean; error?: string }>((resolve, reject) => this.installWaiters.set(id, { resolve, reject }))
     const timer = setTimeout(() => this.discardWorker(t('run.installTimeout')), INSTALL_TIMEOUT_MS)
-    this.installTimers.set(requirement, timer)
-    worker.postMessage({ type: 'install', requirement })
+    this.installTimers.set(id, timer)
+    worker.postMessage({ type: 'install', id, requirement })
     try {
       const result = await done
       if (result.ok && this.worker === worker) {
@@ -417,7 +420,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
       return result
     } finally {
       clearTimeout(timer)
-      this.installTimers.delete(requirement)
+      this.installTimers.delete(id)
     }
   }
 

@@ -22,6 +22,11 @@ class FakeWorker implements WorkerLike {
   last<T extends ToWorker['type']>(type: T) {
     return this.sent.filter((m) => m.type === type).at(-1) as Extract<ToWorker, { type: T }>
   }
+  /** Answers an install request the way the worker does: with the id of the request it belongs to. */
+  installed(ok: boolean, error?: string) {
+    const sent = this.last('install')
+    this.emit({ type: 'installed', id: sent.id, requirement: sent.requirement, ok, error })
+  }
 }
 
 const tick = () => Promise.resolve().then(() => Promise.resolve())
@@ -228,9 +233,26 @@ describe('Runner', () => {
     await bootReady(runner, workers)
     const result = runner.install('requests', config)
     await tick()
-    expect(workers[0]?.last('install')).toEqual({ type: 'install', requirement: 'requests' })
-    workers[0]?.emit({ type: 'installed', requirement: 'requests', ok: false, error: 'no wheel' })
+    expect(workers[0]?.last('install')).toEqual({ type: 'install', id: 1, requirement: 'requests' })
+    workers[0]?.installed(false, 'no wheel')
     expect(await result).toEqual({ ok: false, error: 'no wheel' })
+  })
+
+  it('two installs of the same requirement wait for their own answer', async () => {
+    const { runner, workers } = setup()
+    await bootReady(runner, workers)
+    const first = runner.install('requests', config)
+    await tick()
+    const second = runner.install('requests', config)
+    await tick()
+    const [a, b] = workers[0]?.sent.filter((m) => m.type === 'install') ?? []
+    expect(a?.id).not.toBe(b?.id)
+    // the second answer must not resolve the first request, and its own timer must not kill the worker
+    workers[0]?.emit({ type: 'installed', id: b?.id as number, requirement: 'requests', ok: true })
+    expect(await second).toEqual({ ok: true })
+    workers[0]?.emit({ type: 'installed', id: a?.id as number, requirement: 'requests', ok: false, error: 'no wheel' })
+    expect(await first).toEqual({ ok: false, error: 'no wheel' })
+    expect(workers[0]?.terminated).toBe(false)
   })
 
   it('an installed package does not force a restart when it is added to the project', async () => {
@@ -238,7 +260,7 @@ describe('Runner', () => {
     await bootReady(runner, workers)
     const installing = runner.install('requests', config)
     await tick()
-    workers[0]?.emit({ type: 'installed', requirement: 'requests', ok: true })
+    workers[0]?.installed(true)
     await installing
     expect(runner.isBootedFor({ ...config, packages: ['requests'] })).toBe(true)
     await runner.ensureBooted({ ...config, packages: ['requests'] })
