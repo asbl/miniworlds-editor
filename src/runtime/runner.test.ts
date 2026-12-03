@@ -270,21 +270,33 @@ describe('Runner', () => {
     expect(workers).toHaveLength(2)
   })
 
-  it('a second run waits for the first one instead of taking over its waiter', async () => {
+  it('a run while a program runs stops that program and starts the new one', async () => {
     const { runner, workers } = setup()
     await bootReady(runner, workers)
-    const runs = () => workers[0]?.sent.filter((m) => m.type === 'run') ?? []
+    const sent = () => workers[0]?.sent.filter((m) => m.type === 'run' || m.type === 'stop').map((m) => m.type) ?? []
     const first = runner.run({}, 'main.py', config)
-    await tick()
+    await vi.advanceTimersByTimeAsync(0)
     const second = runner.run({}, 'second.py', config)
-    await tick()
-    expect(runs()).toHaveLength(1) // the second program does not start on top of the first
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent()).toEqual(['run', 'stop']) // this is "reset": it must not wait for a world that never ends by itself
+    workers[0]?.emit({ type: 'stopped', changed: {}, deleted: [] })
+    await vi.advanceTimersByTimeAsync(0)
+    expect((await first).stopped).toBe(true)
+    expect(sent()).toEqual(['run', 'stop', 'run'])
     workers[0]?.emit({ type: 'exit', error: null, changed: {}, deleted: [] })
-    expect((await first).stopped).toBe(false)
-    await tick()
-    await tick()
-    expect(runs()).toHaveLength(2)
-    expect(runs()[1]?.entry).toBe('second.py')
+    expect((await second).stopped).toBe(false)
+  })
+
+  it('two runs started together do not take over each other\'s waiter', async () => {
+    const { runner, workers } = setup()
+    await bootReady(runner, workers)
+    const first = runner.run({}, 'main.py', config)
+    const second = runner.run({}, 'second.py', config)
+    await vi.advanceTimersByTimeAsync(0)
+    workers[0]?.emit({ type: 'stopped', changed: {}, deleted: [] })
+    await vi.advanceTimersByTimeAsync(0)
+    expect((await first).stopped).toBe(true)
+    expect(workers[0]?.last('run').entry).toBe('second.py')
     workers[0]?.emit({ type: 'exit', error: null, changed: {}, deleted: [] })
     expect((await second).stopped).toBe(false)
   })

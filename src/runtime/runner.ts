@@ -355,26 +355,30 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
 
   /**
    * Runs `entry` with the given project files. Resolves when the program ends (or is stopped).
-   * One program at a time: a second call waits until the first one has ended, instead of taking over its waiter.
+   * One program at a time: a running one is stopped first. Only the starts take turns, so that two calls made together
+   * cannot share a waiter: the second one waits until the first has started, then stops it like any running program.
    */
   async run(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean } = {}): Promise<RunResult> {
     if (this.runBusy) await new Promise<void>((resolve) => this.runQueue.push(resolve))
     this.runBusy = true
+    let started: { result: Promise<RunResult> }
     try {
-      return await this.startRun(files, entry, config, options)
+      started = await this.startRun(files, entry, config, options)
     } finally {
-      // hand the turn to a waiting run (it keeps the flag) or hand it back
+      // hand the turn to a waiting start (it keeps the flag) or hand it back
       const next = this.runQueue.shift()
       if (next) next()
       else this.runBusy = false
     }
+    return started.result
   }
 
-  private async startRun(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean }): Promise<RunResult> {
+  /** Stops what is running, boots if needed and asks the worker to run. The result is wrapped so that it is not awaited here. */
+  private async startRun(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean }): Promise<{ result: Promise<RunResult> }> {
     if (this.state.phase === 'running' || this.state.phase === 'stopping') await this.stop()
     await this.ensureBooted(config)
     const worker = this.worker
-    if (!worker) return { ...NO_CHANGES, error: null, stopped: true }
+    if (!worker) return { result: Promise.resolve({ ...NO_CHANGES, error: null, stopped: true }) }
     const buffers: Record<string, ArrayBuffer> = {}
     const transfer: ArrayBuffer[] = []
     for (const [path, bytes] of Object.entries(files)) {
@@ -386,7 +390,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     this.set({ phase: 'running', presented: false, failed: false, mode: options.scenario ? 'scenario' : 'program', scenarioReady: false })
     this.log('system', t('run.started'))
     worker.postMessage({ type: 'run', files: buffers, entry, scenario: options.scenario ?? false }, transfer)
-    return result
+    return { result }
   }
 
   /** Asks the program to stop; if the worker does not answer in time (endless loop), it is terminated. */
