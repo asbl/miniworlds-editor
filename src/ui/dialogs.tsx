@@ -111,6 +111,11 @@ function DialogView({ pending, close }: { pending: Pending; close: () => void })
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal()
     dialog?.querySelector<HTMLInputElement>('input[type=text]')?.select()
+    // the next question replaces this element (a new key) or the host goes away: close first, so that the focus goes
+    // back to the button that opened it instead of landing on <body>
+    return () => {
+      if (dialog?.open) dialog.close()
+    }
   }, [])
 
   const finish = (result: Values | null) => {
