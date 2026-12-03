@@ -50,6 +50,7 @@ export const studentDe = {
   'inspector.title': 'Eigenschaften von {cls}',
   'inspector.direction': 'Richtung',
   'inspector.close': 'Auswahl aufheben',
+  'inspector.none': 'Klicke eine Figur an, um ihre Werte zu sehen.',
   'inspector.fields': 'Eigene Attribute',
 
   // ---- code blocks ----

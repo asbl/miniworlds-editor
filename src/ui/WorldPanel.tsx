@@ -166,7 +166,7 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
       detachInput()
       detachTools()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, [runner, state.canvasGeneration, controller, popup, docked])
 
   // keep a window's proportions in step with the program's canvas
@@ -355,7 +355,7 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
         <Menu label="⤢" title={t('world.view')} items={placeItems} align="right" />
       </div>
       <div
-        class={popup ? 'world-stage popped' : 'world-stage'}
+        class={['world-stage', popup ? 'popped' : '', miniworlds ? 'editable' : ''].filter(Boolean).join(' ')}
         ref={stage}
         style={{ '--ar': state.canvasSize.width / state.canvasSize.height }}
       >
@@ -393,7 +393,16 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
           <button type="button" onClick={() => { closeExperimentHint(); setHintClosed(true) }}>{t('experiment.close')}</button>
         </div>
       )}
-      {mw?.selected && <Inspector actor={mw.selected} inspection={mw.inspection} onClose={() => void controller?.select(null)} />}
+      {mw && (
+        // always there with a fixed height: selecting an actor (while it is already being dragged) must not move the world
+        <div class="inspector-slot">
+          {mw.selected ? (
+            <Inspector actor={mw.selected} inspection={mw.inspection} onClose={() => void controller?.select(null)} />
+          ) : (
+            <p class="muted small inspector-hint">{t('inspector.none')}</p>
+          )}
+        </div>
+      )}
       {trace && <TracePanel trace={trace} running={state.phase === 'running'} onJump={onJump} />}
       <div class="world-drawer">
         <Console

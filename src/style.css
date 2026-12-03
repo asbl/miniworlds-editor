@@ -470,7 +470,9 @@ input[type=text], input[type=search], select {
 /* guide lines over the world, and the live inspector */
 .guides-layer { position: absolute; left: 0; top: 0; pointer-events: none; }
 .mouse-pos { font-variant-numeric: tabular-nums; }
-.inspector { padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 13px; max-height: 28%; overflow: auto; }
+.inspector-slot { height: 9.5em; overflow: auto; border-bottom: 1px solid var(--border); }
+.inspector-hint { margin: 0; padding: 8px 10px; }
+.inspector { padding: 6px 10px; font-size: 13px; }
 .inspector-head { display: flex; align-items: baseline; gap: 8px; }
 .inspector-head .muted { flex: 1; font-variant-numeric: tabular-nums; }
 .inspector-close { border: 0; background: transparent; font-size: 16px; line-height: 1; padding: 0 4px; cursor: pointer; color: var(--muted); }
@@ -500,6 +502,8 @@ input[type=text], input[type=search], select {
 .world-panel > * { flex: none; }
 .world-panel > .world-stage { flex: 1 0 clamp(120px, 42%, 360px); container-type: size; }
 .world-panel > .world-stage.popped { flex: none; container-type: normal; }
+/* with the editing tools the world hangs from the top: lines that appear below it then do not push it around */
+.world-stage.editable:not(:fullscreen) { align-items: start; }
 .world-stage:not(:fullscreen) .world-canvas { display: block; width: min(100cqw, calc(100cqh * var(--ar))); }
 .world-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .world-drawer .console-head { justify-content: flex-start; flex-wrap: wrap; gap: 4px; padding: 4px 8px; }

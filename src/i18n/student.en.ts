@@ -49,6 +49,7 @@ export const studentEn: Record<keyof typeof studentDe, string> = {
   'inspector.title': 'Properties of {cls}',
   'inspector.direction': 'direction',
   'inspector.close': 'Clear selection',
+  'inspector.none': 'Click an actor to see its values.',
   'inspector.fields': 'Own attributes',
 
   'blocks.button': "Blocks",
