@@ -26,7 +26,7 @@ npm run electron:pack             # Ausgabe in dist-electron/
 
 `build:offline` ist `npm run build && npm run selfhost -- --miniworlds`. Es legt in `dist/` ab:
 
-- `pyodide/v0.29.3/full/` — Pyodide-Kern, micropip, numpy, pygame-ce, jedi, parso (Selbst-Hosting),
+- `pyodide/v0.29.5/full/` — Pyodide-Kern, micropip, numpy, pygame-ce, jedi, parso (Selbst-Hosting),
 - `wheels/` — alle installierbaren miniworlds-Wheels (Stand 29.11.2026: 40 Versionen, 4.0.0.0–4.4.0.18),
 - `pypi-miniworlds.json` — die Versionsliste mit lokalen Wheel-Adressen,
 - `config.json` — `pyodideBase` und `miniworldsIndex` zeigen auf diese Dateien.

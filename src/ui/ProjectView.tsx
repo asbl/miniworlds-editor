@@ -234,7 +234,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
     if (!ideasWanted || !classModel.model || Object.keys(classModel.files).length === 0) return
     const ideas = suggestIdeas(classModel.model, classModel.files, lang, objects)
     if (ideas.length > 0) metaApi.setMeta({ ...metaApi.meta, tasks: ideas.map((i) => i.text), checks: ideas.map((i) => i.check), tasksDone: {}, suggested: true })
-  }, [ideasWanted, classModel.model, classModel.files, objects, lang]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ideasWanted, classModel.model, classModel.files, objects, lang]) // bewusst schmal: nur diese Eingaben ändern das Ergebnis
   const languageState = useLanguage({
     language,
     runner,

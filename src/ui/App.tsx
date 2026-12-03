@@ -530,7 +530,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
         const url = new URL(location.href); url.searchParams.delete('project-code'); history.replaceState(null, '', url.pathname + url.search + url.hash)
       }
     })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, [store])
 
   /** After a code or an assertion was accepted: the untouched starter project of a first visit goes away. */
@@ -596,7 +596,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, [store])
 
   const guarded = (action: () => Promise<void>) => () =>

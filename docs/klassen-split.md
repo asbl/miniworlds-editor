@@ -23,15 +23,17 @@ stehen in den Abschnitten 4 und 8.
 
 ## 2. Ausgangslage vor der Umsetzung
 
+Die Fundstellen sind mit Symbolen statt Zeilennummern angegeben: Zeilen verrutschen, Namen nicht.
+
 | Was | Wo | Verhalten |
 |---|---|---|
-| Import ZIP | [projectOps.ts:135](../src/ui/projectOps.ts) | schreibt die Dateien wie sie sind; eine mitgelieferte `project.toml` bleibt erhalten |
-| Import Ordner | [projectOps.ts:155](../src/ui/projectOps.ts) | dito, ein Hinweis nur, wenn keine `main.py` gefunden wird |
-| Import lose Dateien | [projectOps.ts:195](../src/ui/projectOps.ts) | eine einzelne `.py` wird `main.py`, mehrere behalten ihre Namen — nie umgewandelt |
+| Import ZIP | [projectOps.ts](../src/ui/projectOps.ts) · `importProjectZip` | schreibt die Dateien wie sie sind; eine mitgelieferte `project.toml` bleibt erhalten |
+| Import Ordner | [projectOps.ts](../src/ui/projectOps.ts) · `importProjectFolder` | dito, ein Hinweis nur, wenn keine `main.py` gefunden wird |
+| Import lose Dateien | [projectOps.ts](../src/ui/projectOps.ts) · `importProjectFiles` | eine einzelne `.py` wird `main.py`, mehrere behalten ihre Namen — nie umgewandelt |
 | Projektform | [manifest.ts:18](../src/project/manifest.ts) | `project` nur, wenn `project.toml` da ist; sonst `legacy` (nur `main.py`) oder `other` |
-| Klassenmodell | [useModel.ts:12](../src/uml/useModel.ts), [runner.py:688](../src/runtime/runner.py) | liest **alle** `.py` und ruft `class_model.analyze`; Klassen in `main.py` erscheinen im Diagramm |
-| Diagramm-Werkzeuge | [ClassPanel.tsx:171](../src/ui/project/ClassPanel.tsx), [:149](../src/ui/project/ClassPanel.tsx), [:153](../src/ui/project/ClassPanel.tsx), [Sidebar.tsx:51](../src/ui/project/Sidebar.tsx) | „Neue Klasse“, „Klasse umbenennen“, „Neue Unterklasse“ nur bei `kind === 'project'` |
-| Startreiter | [ProjectView.tsx:133](../src/ui/ProjectView.tsx) | bei `legacy`/`other` öffnet die Seitenleiste die **Dateien**, nicht das Diagramm |
+| Klassenmodell | [useModel.ts](../src/uml/useModel.ts) · `useClassModel`, [runner.py](../src/runtime/runner.py) · Anfrage `model` | liest **alle** `.py` und ruft `class_model.analyze`; Klassen in `main.py` erscheinen im Diagramm |
+| Diagramm-Werkzeuge | [ClassPanel.tsx](../src/ui/project/ClassPanel.tsx), [Sidebar.tsx](../src/ui/project/Sidebar.tsx) | „Neue Klasse“, „Klasse umbenennen“, „Neue Unterklasse“ nur bei `kind === 'project'` |
+| Startreiter | [ProjectView.tsx](../src/ui/ProjectView.tsx) · Startreiter | bei `legacy`/`other` öffnet die Seitenleiste die **Dateien**, nicht das Diagramm |
 | Klassen helfen | [classes.ts:20](../src/project/classes.ts) | `classPath`, `importLine`, `addImport` — die Bausteine für „eine Klasse pro Datei“ gibt es schon |
 | Umbau-Rezept | [split_scenarios.py](../scripts/split_scenarios.py) | offline, `ast`-basiert, lehnt Zyklen ab, committete Ergebnisse dienen als Soll-Vergleich |
 
@@ -156,7 +158,7 @@ export function splitClasses(texts: Record<string, string>): SplitResult
 ## 5.4 Weg B: nachträglich
 
 - Menü **Projekt** → „In Klassen pro Datei umwandeln (experimentell) …“, direkt unter „Programm importieren – wie?“
-  ([App.tsx:584](../src/ui/App.tsx)).
+  ([App.tsx](../src/ui/App.tsx) · Menü Projekt).
 - Der Befehl gilt für beschreibbare Einzel- und Mehrdatei-Projekte. Für eine laufende gemeinsame
   Bearbeitung muss die Sitzung vor der Umwandlung beendet werden.
 - **Vorschau statt Überraschung**: ein Dialog listet vor dem Schreiben „zieht um: `Spieler` → `classes/Spieler.py`“

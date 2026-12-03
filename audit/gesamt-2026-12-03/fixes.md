@@ -81,3 +81,31 @@ lief kein `electron:pack`, die Änderung ist nur am Code belegt.
 
 Nicht gefahren: die Electron-Paketierung, `npm run size` nach den Änderungen (die Bündelgröße ändert
 sich nur um wenige Zeilen) und die übrigen Browsersuiten — sie berühren die geänderten Pfade nicht.
+
+## P3 — erledigt am 3.12. (Commit `a7173e6`)
+
+Rund zwei Stunden nach dem Audit wurde dessen damaliger Arbeitsbaum in **einem** Commit
+(`fc0ea6d`) zusammengefasst und der Branch auf `feat/import-check-and-robustness` umbenannt; die
+thematische Aufteilung ist damit hinfällig. Aus der P3-Liste sind die billigen Punkte umgesetzt:
+
+- **`project.toml` ist nicht mehr still verloren:** Lässt sich die Datei nicht lesen, wird ihr Inhalt
+  vor dem Neuschreiben als `project.toml.broken` gesichert ([settings.ts](../../src/project/settings.ts),
+  Test in [runtime.test.ts](../../src/runtime/runtime.test.ts)). Erhalten bleiben auch weiterhin nur die
+  bekannten Schlüssel — eigene Tabellen und Kommentare fallen beim nächsten Schreiben weg; das steht
+  im Bericht als offener Punkt.
+- **Keine vorgetäuschte Lint-Prüfung mehr:** Die 16 `eslint-disable`-Direktiven sind normale Kommentare,
+  die den Grund nennen (schmale Abhängigkeiten, `any` an der Pyodide-Grenze). Ein echtes ESLint-Setup
+  bleibt offen.
+- **Doku nachgezogen:** neuer PLAN-Abschnitt samt Kopfdatum, `readOnly`/`apiVersion`/`capabilities` in
+  den deutschen Tabellen von `docs/embed.md` (der englische Anhang widersprach „Nicht enthalten"),
+  Pyodide-Version in `docs/electron.md`, Symbol-Anker statt Zeilennummern in `docs/klassen-split.md`.
+
+Prüfung: `tsc --noEmit`, 745 Tests in 78 Dateien, `npm run build`, `npm run size` (SHELL 544,8 KB gzip).
+
+## Offen geblieben
+
+Im Arbeitsbaum liegen weiter fünf Dateien einer anderen Sitzung (`WorldPanel.tsx`, `style.css`,
+`i18n/student.*`, `test/miniworlds.py`): ein fester Platz für den Inspector, damit das Auswählen einer
+Figur die Welt nicht verschiebt. **Ihr eigener neuer Test schlägt fehl** — die Leinwand springt beim
+ersten Auswählen um 33 px nach oben (`selecting an actor does not move the world`, 275,6 → 242,2). Die
+Änderung ist deshalb nicht committet.

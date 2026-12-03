@@ -1,4 +1,4 @@
-# miniworlds-editor – Plan (Stand v4, 2026-11-17)
+# miniworlds-editor – Plan (Stand v5, 2026-12-03)
 
 Ein leichtgewichtiger, **miniworlds-first** Editor, der im Browser läuft (Zero-Install),
 Python über **Pyodide** ausführt und sich an **Greenfoot** orientiert. Mit ihm kann man
@@ -507,3 +507,25 @@ Plan und Begründung: `docs/klassen-split.md`.
   in Abhängigkeitsreihenfolge zusammengesetzt und erneut geteilt. Die Tests vergleichen die verschiebbaren
   Klassendateien und prüfen die erhaltene Reihenfolge der Startdatei.
 
+### Fehlergrenzen, Zeitlimits und Audit-Korrekturen (2026-12-03, Branch `feat/import-check-and-robustness`)
+
+- **Fehlergrenzen:** [ErrorBoundary.tsx](../src/ui/ErrorBoundary.tsx) fängt einen Absturz der Oberfläche ab,
+  [globalErrors.ts](../src/ui/globalErrors.ts) zeigt abgelehnte Promises und Ausnahmen außerhalb der
+  Komponenten als nicht blockierende Leiste, `index.html` erklärt die Seite, wenn das Modul nie läuft.
+- **Zeitlimits und Lebenszeichen:** `BOOT_TIMEOUT_MS`, `RPC_TIMEOUT_MS`, `INSTALL_TIMEOUT_MS` und
+  `HEARTBEAT_MS` in [config.ts](../src/runtime/config.ts) begrenzen Boot, Anfragen, Installationen und
+  erkennen einen toten Worker; `runner.py` beantwortet den Heartbeat.
+- **Verlaufs-Sperre:** [locked.ts](../src/workspace/locked.ts) serialisiert Verlaufs-, Umwandlungs- und
+  Serverzugriffe über einen gemeinsamen `navigator.locks`-Namen, damit zwei Tabs den Index nicht zerlegen.
+- **ZIP-Rettung:** scheitert ein Autosave, bietet der Hinweis ein Notfall-ZIP mit den ungespeicherten Texten
+  an ([zip.ts](../src/project/zip.ts)).
+- **Referenz:** deutsche Erstabdeckung der Engine-Texte ([docs.de.ts](../src/api/docs.de.ts)), Anpassung an
+  die Editor-Sprache, Klick öffnet zuerst die Beschreibung mit „Hinzufügen“, und die Klassenauswahl zeigt nur
+  Klassen, die im Programm vorkommen (Umschalter für alle).
+- **Import eigener Projekte:** Startdatei wird vorgeschlagen statt erfragt (Rangfolge mit Begründung), eine
+  Umwandlung in Klassen pro Datei ist beim Import und nachträglich möglich (`docs/klassen-split.md`).
+- **Audit-Korrekturen (P2 aus `audit/gesamt-2026-12-03/`):** ein Stop wird nicht mehr als „beendet“ verbucht,
+  Aufgaben aus der Laufzeit werden beim Stop neu eingesammelt, „Alle ersetzen“ sichert vorher den Verlauf,
+  Dialoge warten aufeinander statt sich zu verdrängen, die Collab-Einladung liegt nur noch im
+  `sessionStorage`, die CI fährt alle lauffähigen Browsersuiten, und die Desktop-App erlaubt `about:blank`
+  wieder. Alle offenen Punkte stehen im Audit-Bericht.

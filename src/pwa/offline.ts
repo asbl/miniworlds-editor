@@ -41,7 +41,7 @@ export function useCachedVersions(...triggers: unknown[]): string[] {
       live = false
       clearTimeout(timer)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, triggers)
   return versions
 }

@@ -70,7 +70,7 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
     return () => {
       stale = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, [runner, catalog, settingsLoaded, configKey])
 
   const jumpTo = useCallback(

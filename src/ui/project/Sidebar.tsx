@@ -52,7 +52,7 @@ export function Sidebar(p: Props) {
       { label: t('files.upload'), onSelect: () => upload.current?.click(), divider: true },
     ],
     // the handlers are recreated on every render; what matters is what they use
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
     [lang, p.kind, p.session, p.entries],
   )
   const { tab } = p

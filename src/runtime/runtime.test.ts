@@ -97,6 +97,8 @@ describe('project settings', () => {
     expect(await loadSettings(fs, 'legacy', 'X', kv)).toEqual({ miniworlds: null, packages: [], entry: 'main.py' })
     await saveSettings(fs, 'project', 'X', store(), { miniworlds: null, packages: [], entry: 'main.py' }) // rewrites broken file
     expect(await fs.read('project.toml')).toContain('name = "X"')
+    // what could not be read is kept, not thrown away
+    expect(await fs.read('project.toml.broken')).toBe('this is = = not toml')
   })
   it('cleans requirement lists', () => {
     expect(cleanRequirements([' requests ', '', 'requests', 'six==1.16'])).toEqual(['requests', 'six==1.16'])

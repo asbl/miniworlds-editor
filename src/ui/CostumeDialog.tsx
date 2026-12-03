@@ -57,7 +57,7 @@ export function CostumeDialog({ fs, className, initial, onSource, onApply, onClo
     return () => {
       stale = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, [frames, fs])
   useEffect(() => () => Object.values(urlsRef.current).forEach((u) => URL.revokeObjectURL(u)), [])
 

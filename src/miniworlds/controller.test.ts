@@ -11,7 +11,7 @@ function setup(initial: Array<[string, number, number]> = [], meta: MiniworldsMe
   ])
   let current = meta
   const notes: string[] = []
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // Pyodide-Proxy einer Python-Seite: den Typ bestimmt Python, `any` ist hier ehrlich
   const ask = vi.fn<(request: any) => Promise<string[] | null>>(async () => [])
   const env: MiniworldsEnv = {
     getMeta: () => current,

@@ -85,7 +85,7 @@ export function useEditorSession({ fs, projectName, collab, lang, registerFlush,
       host.current = null
     }
     // one editor per project: only a different file system starts over
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, [fs])
 
   useEffect(() => host.current?.setLang(lang), [lang])

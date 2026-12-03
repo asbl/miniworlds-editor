@@ -64,11 +64,14 @@ export async function loadSettings(fs: Fs, kind: ProjectKind, project: string, s
 
 export async function saveSettings(fs: Fs, kind: ProjectKind, project: string, store: KeyValue, settings: ProjectSettings): Promise<void> {
   if (kind === 'project') {
+    const text = await fs.read(MANIFEST_FILE).catch(() => null)
     let manifest = { name: project, miniworlds: null as string | null, entry: ENTRY_DEFAULT, packages: [] as string[] }
     try {
-      manifest = parseManifest(await fs.read(MANIFEST_FILE), project)
+      if (text !== null) manifest = parseManifest(text, project)
     } catch {
-      /* rewrite a broken manifest from scratch */
+      // The file does not parse, so it is rewritten from scratch below — keep what stood in it next to it first:
+      // project.toml is part of the file tree and may have been edited by hand.
+      if (text !== null) await fs.write(`${MANIFEST_FILE}.broken`, text).catch(() => {})
     }
     await fs.write(MANIFEST_FILE, serializeManifest({ ...manifest, ...settings }))
   } else {

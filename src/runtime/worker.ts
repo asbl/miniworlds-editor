@@ -21,7 +21,7 @@ interface Pyodide {
   runPython(code: string): unknown
   runPythonAsync(code: string): Promise<unknown>
   loadPackage(names: string[]): Promise<unknown>
-  pyimport(name: string): any // eslint-disable-line @typescript-eslint/no-explicit-any -- proxy of a Python module
+  pyimport(name: string): any // Proxy of a Python module
   setStdout(options: { batched: (text: string) => void }): void
   setStderr(options: { batched: (text: string) => void }): void
 }
@@ -48,7 +48,7 @@ if (typeof scope.document === 'undefined') {
 if (typeof scope.screen === 'undefined') scope.screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 }
 
 let pyodide: Pyodide | null = null
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// Pyodide-Proxy einer Python-Seite: den Typ bestimmt Python, `any` ist hier ehrlich
 let runner: any = null
 let baseline = new Map<string, string>()
 

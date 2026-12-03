@@ -30,7 +30,7 @@ export function useTaskChecks({ meta, setMeta, controller, facts, lines, model, 
 
   useEffect(() => {
     controller.setTrackMoves(checks.some((c, i) => c && !meta.tasksDone[i] && needsMoves(c)))
-  }, [controller, meta.checks, meta.tasksDone]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [controller, meta.checks, meta.tasksDone]) // bewusst schmal: nur diese Eingaben ändern das Ergebnis
 
   useEffect(() => {
     if (!pending) return
@@ -41,7 +41,7 @@ export function useTaskChecks({ meta, setMeta, controller, facts, lines, model, 
       if (check && !meta.tasksDone[i] && !manualOff.current.has(i) && evaluate(check, { facts, output, model, files, objects })) done[i] = true
     })
     if (Object.keys(done).length > 0) setMeta({ ...meta, tasksDone: { ...meta.tasksDone, ...done } })
-  }, [pending, facts, model, files, objects, lines, meta.checks, meta.tasksDone]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pending, facts, model, files, objects, lines, meta.checks, meta.tasksDone]) // bewusst schmal: nur diese Eingaben ändern das Ergebnis
 
   /** The pupil's own tick or un-tick. */
   const toggle = useCallback(
