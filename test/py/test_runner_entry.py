@@ -101,3 +101,27 @@ def test_an_error_names_the_file_with_its_project_path(tmp_path):
     error = run(root, "Krabbe/main.py")
     assert "ValueError: kaputt" in error
     assert "/project/Krabbe/main.py" in error.replace(root, "/project")
+
+
+def test_asyncio_run_is_redirected_only_while_a_program_runs():
+    """The worker itself keeps the real asyncio.run; only the pupil's program gets the scheduling stand-in."""
+    real = asyncio.run
+    runner._patch_asyncio_run()
+    assert asyncio.run is runner._schedule, "inside a run, asyncio.run schedules instead of starting a loop"
+    runner._patch_asyncio_run()  # a second run must not record the stand-in as the original
+    runner._unpatch_asyncio_run()
+    assert asyncio.run is real
+    runner._unpatch_asyncio_run()  # nothing left to undo
+    assert asyncio.run is real
+
+
+def test_a_program_that_ends_gives_asyncio_run_back(tmp_path):
+    root = str(tmp_path / "project")
+    write(root, {"main.py": "print('hallo')\n"})
+    real = asyncio.run
+    notes.clear()
+    runner.ROOT = root
+    # no helper here: it restores asyncio.run itself, which would hide a runner that forgets to
+    asyncio.run(runner.run("main.py"))
+    assert asyncio.run is real, "a finished run leaves no patched asyncio.run behind"
+    assert runner._patched_run is None

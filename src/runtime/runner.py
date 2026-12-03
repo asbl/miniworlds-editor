@@ -580,6 +580,24 @@ def _schedule(coro, **kw):
     return task
 
 
+_patched_run = None  # the `asyncio.run` the worker had before a program redirected it
+
+
+def _patch_asyncio_run() -> None:
+    """Redirect `asyncio.run` for the duration of one run only: outside it, the worker's own code keeps the real one."""
+    global _patched_run
+    if _patched_run is None:
+        _patched_run = asyncio.run
+        asyncio.run = _schedule
+
+
+def _unpatch_asyncio_run() -> None:
+    global _patched_run
+    if _patched_run is not None:
+        asyncio.run = _patched_run
+        _patched_run = None
+
+
 async def run(entry, scenario=False):
     """Execute the entry file. `world.run()` schedules the main loop as a task; its end is reported via 'exit'.
 
@@ -608,8 +626,9 @@ async def run(entry, scenario=False):
         host = ScenarioHost(on_ready=lambda h: ready.done() or ready.set_result(True))
         runtime_host.install(host)
     # Scripts that call asyncio.run() inside the already running loop would crash; schedule instead and watch it,
-    # so that its end and its exceptions are seen like those of the tasks run_path started.
-    asyncio.run = _schedule
+    # so that its end and its exceptions are seen like those of the tasks run_path started. Undone as soon as nothing
+    # of the program is left: stop() does it, and every end below that leaves no task behind.
+    _patch_asyncio_run()
     # absolute path: tracebacks then say "/project/main.py", which the editor turns into a link
     path = entry if entry.startswith("/") else f"{ROOT}/{entry}"
     # A program that lives in a subfolder (an imported project often does) is run from there: its own modules are
@@ -628,11 +647,13 @@ async def run(entry, scenario=False):
     except BaseException as exc:  # noqa: BLE001 - the pupil's program may raise anything
         _release_host()
         _notify("exit", format_exception(exc))
+        _unpatch_asyncio_run()
         return
     _tasks = [t for t in asyncio.all_tasks() if t is not me and t not in before]
     if not _tasks:
         _release_host()
         _notify("exit", "Das Programm ruft world.run() nicht auf. / The program never calls world.run()." if scenario else None)
+        _unpatch_asyncio_run()
         return
     for task in _tasks:
         task.add_done_callback(_on_done)
@@ -642,6 +663,7 @@ async def run(entry, scenario=False):
         if ready not in done:
             # the main loop ended or failed before the world was ready; _on_done reports an error, otherwise say why
             if all(t.done() for t in _tasks):
+                _unpatch_asyncio_run()
                 return
             _release_host()
             _notify("exit", "Die Welt konnte nicht gestartet werden. / The world could not be started.")
@@ -779,6 +801,7 @@ async def stop():
     _mouse["buttons"] = (False, False, False)
     _purge_modules()
     _stopping = False
+    _unpatch_asyncio_run()
 
 
 def post_input(event_json):
