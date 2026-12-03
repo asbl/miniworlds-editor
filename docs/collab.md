@@ -64,7 +64,7 @@ Im Dialog erzeugt „Kurzcode erzeugen“ einen Code wie `kobi-latu-42`, den man
 
 ## Gemeinsame Ausgabe
 
-Was das Programm einer Person ausgibt (Text, Fehler, Eingaben), sehen die anderen im Konsolenfeld: ein Reiter pro Person („Meine Ausgabe“ | Anna ●). Der Reiter wechselt von selbst auf die Person, deren Ansicht man folgt oder die gerade allein bearbeitet. Es wird nichts ausgeführt, nur gelesen; die Fehlerverweise springen in den (gemeinsamen) Code. Begrenzt auf 100 000 Zeichen pro Lauf, in Paketen alle 250 ms, damit ein endloses `print` den Raum nicht überschwemmt. Die Welt (die Zeichenfläche) wird nicht übertragen; jede Person startet sie auf dem eigenen Gerät. Wer nur zusieht, sendet nichts.
+Was das Programm einer Person ausgibt (Text, Fehler, Eingaben), sehen die anderen im Konsolenfeld: ein Reiter pro Person („Meine Ausgabe“ | Anna ●). Der Reiter wechselt von selbst auf die Person, deren Ansicht man folgt oder die gerade allein bearbeitet. Es wird nichts ausgeführt, nur gelesen; die Fehlerverweise springen in den (gemeinsamen) Code. Begrenzt auf 100 000 Zeichen pro Lauf, in Paketen alle 250 ms, damit ein endloses `print` den Raum nicht überschwemmt. Die Welt (die Zeichenfläche) wird nicht übertragen; jede Person startet sie auf dem eigenen Gerät. Wer nur zusieht, bearbeitet nichts: Code, Dateien und Schnappschüsse nimmt der Relay nur mit Schreibrecht an. Cursor und Konsolenzeilen schickt eine Nur-Lese-Verbindung dagegen weiter (verschlüsselt, für den Relay nicht von einer schreibenden zu unterscheiden); sie erscheinen unter dem eigenen Namen.
 
 ## Verlauf
 

@@ -146,3 +146,36 @@ sie nach einem bewussten Download neu (`docs/deploy.md`, Abschnitt Offline und U
 Prüfung: normaler Lauf nutzt die Pins; ein verfälschter Pin endet mit `pyodide.asm.wasm: checksum mismatch`, ein
 fehlender Pin mit `no pinned checksum for Pyodide 0.29.5`; `scripts/pins.test.mjs` (3 Tests), `tsc --noEmit`,
 748 Tests in 79 Dateien.
+
+## P3 — Laufzeit und Oberfläche (erledigt am 3.12., je ein Commit)
+
+- **Trace-Wrapper (P3-1).** `_record`/`_flush` sind jetzt an beiden Einstiegen abgesichert (`traced_call` und die
+  Meldung selbst), damit ein Fehler in der Diagnose nicht als Fehler des Schülerprogramms erscheint. Auf dem Weg dahin
+  zeigte sich ein Fehler im Testaufbau: miniworlds hält eine Welt pro Prozess, deshalb baute der dritte Test eine leere
+  Welt — und der bestehende Test „off means no traffic“ bestand aus demselben Grund, ohne etwas zu prüfen. Ein
+  `App.reset()`-Fixture behebt beides.
+- **`asyncio.run` (P3-2).** Der Patch gilt nur noch für die Dauer eines Laufs; `stop()` und jedes Ende ohne offene
+  Aufgabe geben das Original zurück.
+- **`install()` (P3-3).** Jede Anforderung trägt eine ID, Worker und Seite geben sie zurück. Zwei Installationen
+  derselben Anforderung teilen sich keinen Waiter und keinen 120-s-Timer mehr.
+- **`bootedFor` (P3-4).** Ein für „neueste“ gestarteter Sprach-Worker wird behalten, wenn die gemeldete Version genau
+  die angeforderte ist; vorher wurde ein intakter Worker samt erneutem Pyodide-Download verworfen.
+- **`runWaiter` (P3-5).** Ein zweiter `run()`-Aufruf wartet, statt den Waiter des ersten zu übernehmen; die Zusage „ein
+  Programm zur Zeit“ gilt damit auch außerhalb der Oberfläche.
+- **Klassen umbenennen (P3-6).** Die Dateitexte werden nach dem Dialog neu gelesen (nach `saveAll`), damit Änderungen
+  aus einem zweiten Tab nicht überschrieben werden.
+- **`project.toml` (P3-7).** Schreiben aktualisiert nur noch die vier Schlüssel des Editors im vorhandenen Text:
+  Kommentare, Reihenfolge und fremde Schlüssel/Tabellen bleiben. Nur ein nicht lesbares File wird weiterhin ersetzt
+  (nach `project.toml.broken`).
+- **Fokus beim Dialogschließen (P3-8).** Der Verlaufsdialog und ein vom nächsten Dialog abgelöster Dialog rufen
+  `close()` vor dem Entfernen; der Fokus landet wieder auf dem auslösenden Knopf statt auf `<body>`.
+- **Tab-Leiste (P3-9).** `aria-controls` auf ein echtes `tabpanel`, Beschriftung über den aktuellen Tab (bzw.
+  „Verlauf“), und Pfeiltasten/Home/End wandern wie in den Menüs.
+- **`docs/collab.md` (P3-12, Doku-Hälfte).** „Wer nur zusieht, sendet nichts.“ stimmte nicht: Code, Dateien und
+  Schnappschüsse nimmt der Relay nur mit Schreibrecht an, Cursor und Konsolenzeilen einer Nur-Lese-Verbindung dagegen
+  schon. Der Satz sagt das jetzt; der technische Fix bleibt offen (siehe P3 — Sicherheit).
+
+Prüfung: `tsc --noEmit`, 760 Tests in 81 Dateien, `test/py` (48 bestanden, 13 übersprungen), `npm run build`, und im
+Browser (chromium) `a11y`, `layout`, `smoke`, `responsive`, `history`, `split`, `welcome`, `folder`, `student`. Offen
+bleiben `test/engine.py` (zwei Prüfungen zum Bedienfeld, die auch ohne diese Änderungen scheitern) und `test/student.py`
+im ersten Anlauf (Zeitüberschreitung, im zweiten grün).
