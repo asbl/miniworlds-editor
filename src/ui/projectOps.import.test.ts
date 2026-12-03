@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MemoryStore } from '../workspace'
-import { importProjectDropped, importProjectFiles } from './projectOps'
+import { importProjectDropped, importProjectFiles, importProjectZip } from './projectOps'
+
+import { openDialog } from './dialogs'
+import { t } from '../i18n'
+import { loadSettings, browserKeyValue } from '../project/settings'
+import { zipSync, strToU8 } from 'fflate'
+
+vi.mock('./dialogs', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./dialogs')>(),
+  openDialog: vi.fn(async () => null),
+}))
 
 const file = (name: string, text: string) => new File([text], name)
 
@@ -40,6 +50,63 @@ describe('importProjectFiles', () => {
     expect(await importProjectFiles(store, [file('.DS_Store', 'x')])).toBeNull()
     expect(await store.list()).toEqual([])
   })
+
+  it('teilt die Klassen auf Wunsch in eigene Dateien (Diagramm)', async () => {
+    const store = new MemoryStore()
+    const source = 'class A:\n    pass\n\n\nclass B:\n    pass\n\n\nA()\n'
+    vi.mocked(openDialog).mockResolvedValueOnce({})
+    const name = await importProjectFiles(store, [file('spiel.py', source)], { split: true })
+    expect(name).toBe('spiel')
+    const { fs } = await store.open('spiel')
+    expect((await fs.list()).filter((e) => e.kind === 'file').map((e) => e.path).sort()).toEqual(['classes/A.py', 'classes/B.py', 'main.py', 'project.toml'])
+    expect(await fs.read('main.py')).toBe('from classes.A import A\n\n\nfrom classes.B import B\n\n\nA()\n')
+    expect(await fs.read('classes/B.py')).toBe('class B:\n    pass\n')
+  })
+  it('stores the chosen ZIP entry when main.py is missing', async () => {
+    const store = new MemoryStore()
+    const archive = zipSync({ 'start.py': strToU8('print("game")'), 'helper.py': strToU8('x = 1') })
+    vi.mocked(openDialog).mockResolvedValueOnce({ entry: 'start.py' })
+    const name = await importProjectZip(store, new File([new Uint8Array(archive)], 'zip-with-entry.zip'))
+    const { fs } = await store.open(name!)
+    expect((await loadSettings(fs, 'other', name!, browserKeyValue())).entry).toBe('start.py')
+  })
+
+  it('offers the path correction of an imported reference and writes it when it is taken', async () => {
+    const store = new MemoryStore()
+    vi.mocked(openDialog).mockImplementationOnce(async (spec) => {
+      // the import check names the reference and offers the correction: press it, as a pupil would
+      expect(spec.extra?.map((button) => button.label)).toEqual([t('project.check.fixAssets')])
+      spec.extra?.[0]?.onClick()
+      return null
+    })
+    // keep the picture in a folder of its own, the way an imported project brings it, and write the path with backslashes
+    const picture = new File(['PNG'], 'hai.png')
+    Object.defineProperty(picture, 'name', { value: 'bilder/hai.png' })
+    const name = await importProjectFiles(store, [file('spiel.py', 'b = "Bilder\\Hai.PNG"\n'), picture])
+    expect(name).toBe('spiel')
+    const { fs } = await store.open('spiel')
+    // the only Python file becomes main.py; its reference now names the picture where it really is
+    expect(await fs.read('main.py')).toBe('b = "bilder/hai.png"\n')
+  })
+
+  it('keeps the original import when conversion fails', async () => {
+    const store = new MemoryStore()
+    const open = store.open.bind(store)
+    vi.spyOn(store, 'open').mockImplementation(async (name) => {
+      const workspace = await open(name)
+      vi.spyOn(workspace.history!, 'exclusive').mockRejectedValue(new Error('quota'))
+      return workspace
+    })
+    const source = 'class Player: pass\n'
+    vi.mocked(openDialog).mockResolvedValueOnce({})
+    const name = await importProjectFiles(store, [file('with-blocked-class-dir.py', source)], { split: true })
+    expect(name).toBe('with-blocked-class-dir')
+    expect(await store.list()).toContain(name)
+    const imported = (await open(name!)).fs
+    expect(await imported.read('main.py')).toBe(source)
+    expect(await imported.exists('classes/Player.py')).toBe(false)
+  })
+
 })
 
 describe('importProjectDropped', () => {

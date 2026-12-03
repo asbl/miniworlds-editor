@@ -10,6 +10,9 @@ export interface ImportActions {
   pickFiles(): void
   /** Plain files (no folder) dropped on the drop area. */
   dropFiles(files: File[]): void
+  /** Classes of the start file become files of their own (`docs/klassen-split.md`); remembered per browser. */
+  split(): boolean
+  onSplit(value: boolean): void
 }
 
 function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: preact.ComponentChildren }) {
@@ -58,6 +61,11 @@ export function ImportWays({ actions }: { actions: ImportActions }) {
         <li><button type="button" onClick={actions.pickZip}>{t('import.zip.button')}</button></li>
         <li><button type="button" onClick={actions.pickFiles}>{t('import.files.button')}</button></li>
       </ul>
+      <label class="inline small">
+        <input type="checkbox" checked={actions.split()} onChange={(e) => actions.onSplit(e.currentTarget.checked)} />
+        <span>{t('import.split')}</span>
+      </label>
+      <p class="muted small">{t('import.split.hint')}</p>
     </div>
   )
 }

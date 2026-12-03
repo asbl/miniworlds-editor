@@ -27,6 +27,7 @@ import { FIRST_REMINDER_MS, loadBackupRecord, saveBackupRecord, shouldRemind, st
 import { hasSeenWelcome, markWelcomeSeen } from './welcome/firstRun'
 import { ImportGuide, Welcome, type ImportActions } from './welcome/Welcome'
 import { ProjectView } from './ProjectView'
+import { ProjectTabs } from './projectTabs'
 import { ltiAssertion, withoutLti } from '../backend/lti'
 import { BackendProjects, type BackendConnection } from '../backend/projects'
 import { collectOfferPayload, openOfferPopup, respondToOfferPopup } from '../backend/offer'
@@ -60,6 +61,8 @@ import {
   promptDeleteProject,
   promptNewProject,
   promptRenameProject,
+  promptConvertToClasses,
+  checkProject,
   rememberProject,
 } from './projectOps'
 
@@ -80,6 +83,8 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   const catalog = useMemo(() => injectedCatalog ?? new Catalog(browserKeyValue(), undefined, config.miniworldsIndex), [injectedCatalog, config.miniworldsIndex])
   const lang = useLang()
   const preferences = usePreferences()
+  /** Classes of an imported program get files of their own (`docs/klassen-split.md`); opt-in. */
+  const splitOnImport = preferences.splitImport === true
   useEffect(() => {
     document.documentElement.dataset.appearance = preferences.appearance
     document.documentElement.dataset.codeTheme = preferences.codeTheme
@@ -90,6 +95,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   const [name, setName] = useState<string | null>(null)
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const flush = useRef<(() => Promise<void>) | null>(null)
+  const pendingTexts = useRef<(() => Record<string, string>) | undefined>(undefined)
   const zipInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const [update, setUpdate] = useState<PwaHandle | null>(null)
@@ -119,7 +125,21 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   /** The reminder that the project lives only on this device. */
   const storageWarned = useRef(false)
   const [backupNote, setBackupNote] = useState<'hint' | 'full' | null>(null)
+  /** The same project is open in another tab (presence via BroadcastChannel): editing in both would overwrite work. */
+  const [otherTab, setOtherTab] = useState(false)
+  const [otherTabDismissed, setOtherTabDismissed] = useState(false)
   useEffect(() => registerServiceWorker((handle) => setUpdate(handle)), [])
+
+  // a second tab on the same project can overwrite what is typed in this one: make that visible
+  useEffect(() => {
+    setOtherTab(false)
+    setOtherTabDismissed(false)
+    // a shared project (relay) and the memory fallback are either synchronised or tab-local
+    if (!name || workspace?.kind === 'memory' || collab) return
+    const tabs = new ProjectTabs(name, setOtherTab)
+    tabs.start()
+    return () => tabs.dispose()
+  }, [name, workspace?.kind, collab])
 
   // the menu entry exists only where a relay is set up and answers
   useEffect(() => {
@@ -169,6 +189,39 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     saveBackupRecord(Date.now())
     // The browser does not report whether the download was saved or cancelled.
     setBackupNote(null)
+  }
+
+  async function emergencyBackup(project: string, pending: Record<string, string>) {
+    try {
+      await exportProjectZip(store, project, pending)
+      saveBackupRecord(Date.now())
+      setBackupNote(null)
+    } catch (error) {
+      await infoDialog(t('dialog.error'), error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  async function reportReloadFailure() {
+    const project = nameRef.current
+    await openDialog({
+      title: t('dialog.error'),
+      message: t('save.failedReload'),
+      info: true,
+      extra: project ? [{
+        label: t('project.exportZip'),
+        close: true,
+        onClick: () => void emergencyBackup(project, pendingTexts.current?.() ?? {}),
+      }] : undefined,
+    })
+  }
+
+  async function reloadAfterSave() {
+    try {
+      await flush.current?.()
+      location.reload()
+    } catch {
+      await reportReloadFailure()
+    }
   }
 
   /** New projects pin the newest known engine version (so the update warning can work later). Offline: unpinned. */
@@ -407,7 +460,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       return void (await infoDialog(t('launch.title'), t('launch.failed', { reason: error instanceof Error ? error.message : String(error) })))
     }
     const file = new File([bytes], `${launch.name ?? decodeURIComponent(address.pathname.split('/').pop() || '').replace(/\.zip$/i, '') ?? ''}.zip`)
-    const name = await importProjectZip(store, file)
+    const name = await importProjectZip(store, file, { split: splitOnImport })
     if (name) {
       rememberLaunched(source, name)
       await show(name)
@@ -477,7 +530,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
         const url = new URL(location.href); url.searchParams.delete('project-code'); history.replaceState(null, '', url.pathname + url.search + url.hash)
       }
     })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, [store])
 
   /** After a code or an assertion was accepted: the untouched starter project of a first visit goes away. */
@@ -501,13 +554,18 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     pickFolder: () => folderInput.current?.click(),
     pickZip: () => zipInput.current?.click(),
     pickFiles: () => filesInput.current?.click(),
-    dropFiles: (files) => void guarded(async () => showMade(await importProjectDropped(store, files)))(),
+    dropFiles: (files) => {
+      closeOverlay()
+      guarded(async () => showMade(await importProjectDropped(store, files, { split: splitOnImport })))()
+    },
+    split: () => splitOnImport,
+    onSplit: (value) => savePreferences({ ...preferences, splitImport: value }),
   }
 
   // A game link pasted into the address bar of an open editor only changes the part after `#`: the page does not reload by
   // itself. Save the work, then reload, so that the play page opens (the editor's own copy is untouched).
   useEffect(() => {
-    const changed = () => {
+    const changed = (event: HashChangeEvent) => {
       const joinCode = parseInviteHash(location.hash)
       if (joinCode) {
         history.replaceState(null, '', location.pathname + location.search)
@@ -527,12 +585,18 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       }
       if (!isPlayHash(location.hash)) return
       void (async () => {
-        try { await flush.current?.() } finally { location.reload() }
+        try {
+          await flush.current?.()
+          location.reload()
+        } catch {
+          if (location.href === event.newURL) history.replaceState(null, '', event.oldURL)
+          await reportReloadFailure()
+        }
       })()
     }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, [store])
 
   const guarded = (action: () => Promise<void>) => () =>
@@ -567,6 +631,21 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     }) }] : []),
     { label: t('project.exportZip'), onSelect: guarded(async () => { await flush.current?.(); await exportProjectZip(store, current) }) },
     { label: t('project.importHelp'), onSelect: () => setOverlay('import') },
+    { label: t('project.check'), onSelect: guarded(async () => {
+      if (!workspace) return
+      await flush.current?.()
+      // a correction writes behind the open tabs: show the project anew, as after the class conversion
+      if (await checkProject(workspace, current, { force: true }) > 0) setRevision((v) => v + 1)
+    }) },
+    ...(!workspace?.readOnly ? [{ label: t('project.convert'), onSelect: guarded(async () => {
+      if (!workspace) return
+      if (collab) {
+        await infoDialog(t('project.convert.title'), t('project.convert.shared'))
+        return
+      }
+      await flush.current?.()
+      if (await promptConvertToClasses(workspace, current)) setRevision((v) => v + 1)
+    }) }] : []),
     { label: t('python.menu'), onSelect: () => setPythonSettingsOpen(true) },
     { label: t('welcome.reopen'), onSelect: () => setOverlay('welcome') },
     ...projects.map((p, i) => ({ label: p, checked: p === name, divider: i === 0, onSelect: guarded(() => show(p)) })),
@@ -617,7 +696,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       ],
     })
     if (values) {
-      savePreferences({ sidebar: values.sidebar as Preferences['sidebar'], appearance: values.appearance as Preferences['appearance'], codeTheme: values.codeTheme as Preferences['codeTheme'], ...(values.git ? { git: true } : {}) })
+      savePreferences({ sidebar: values.sidebar as Preferences['sidebar'], appearance: values.appearance as Preferences['appearance'], codeTheme: values.codeTheme as Preferences['codeTheme'], ...(preferences.splitImport === false ? { splitImport: false } : {}), ...(values.git ? { git: true } : {}) })
       setLang(values.lang as Lang)
     }
   }
@@ -634,7 +713,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           e.preventDefault()
           e.stopPropagation()
           closeOverlay()
-          guarded(async () => showMade(await importProjectFolders(store, folders)))()
+          guarded(async () => showMade(await importProjectFolders(store, folders, { split: splitOnImport })))()
           return
         }
         // a dropped ZIP is a project, not a file to put into the open one
@@ -643,7 +722,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           e.preventDefault()
           e.stopPropagation()
           closeOverlay()
-          guarded(async () => showMade(await importProjectDropped(store, files)))()
+          guarded(async () => showMade(await importProjectDropped(store, files, { split: splitOnImport })))()
         }
       }}
     >
@@ -699,6 +778,14 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           </button>
         </div>
       )}
+      {otherTab && !otherTabDismissed && name && (
+        <div class="notice error" role="alert">
+          <span>{t('project.otherTab')}</span>
+          <button type="button" onClick={() => setOtherTabDismissed(true)}>
+            {t('collab.dismiss')}
+          </button>
+        </div>
+      )}
       {collabNote && (
         <div class="notice" role="status">
           <span>{t('collab.reconnecting')}</span>
@@ -736,7 +823,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       {update && (
         <div class="notice" role="status" aria-label={t('pwa.reload')}>
           <span>{t(update.kind === 'waiting' ? 'pwa.update' : 'pwa.stale')}</span>
-          <button type="button" class="primary" onClick={() => void update.applyUpdate(() => flush.current?.() ?? Promise.resolve())}>
+          <button type="button" class="primary" onClick={() => void update.applyUpdate(() => flush.current?.() ?? Promise.resolve()).catch(reportReloadFailure)}>
             {t('pwa.reload')}
           </button>
           <button type="button" onClick={() => setUpdate(null)}>
@@ -744,7 +831,10 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           </button>
         </div>
       )}
-      {workspace && name && <ProjectView pythonSettingsOpen={pythonSettingsOpen} onClosePythonSettings={() => setPythonSettingsOpen(false)} key={`${name}:${revision}${collab ? `#${collab.invite.room}` : ''}`} collab={collab} workspace={workspace} projectName={name} runner={runner} catalog={catalog} language={language} registerFlush={(f) => (flush.current = f)} />}
+      {workspace && name && <ProjectView pythonSettingsOpen={pythonSettingsOpen} onClosePythonSettings={() => setPythonSettingsOpen(false)} key={`${name}:${revision}${collab ? `#${collab.invite.room}` : ''}`} collab={collab} workspace={workspace} projectName={name} runner={runner} catalog={catalog} language={language} registerFlush={(f, pending) => {
+        flush.current = f
+        pendingTexts.current = pending
+      }} onBackup={(pending) => emergencyBackup(current, pending)} />}
       <input
         ref={zipInput}
         type="file"
@@ -755,7 +845,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           e.currentTarget.value = ''
           if (file) {
             closeOverlay()
-            guarded(async () => showMade(await importProjectZip(store, file)))()
+            guarded(async () => showMade(await importProjectZip(store, file, { split: splitOnImport })))()
           }
         }}
       />
@@ -786,7 +876,10 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
         onChange={(e) => {
           const list = Array.from(e.currentTarget.files ?? [])
           e.currentTarget.value = ''
-          if (list.length > 0) guarded(async () => showMade(await importProjectFiles(store, list)))()
+          if (list.length > 0) {
+            closeOverlay()
+            guarded(async () => showMade(await importProjectFiles(store, list, { split: splitOnImport })))()
+          }
         }}
       />
       {overlay === 'welcome' && (
@@ -819,11 +912,11 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           e.currentTarget.value = ''
           if (source) {
             closeOverlay()
-            guarded(async () => showMade(await importProjectFolder(store, source)))()
+            guarded(async () => showMade(await importProjectFolder(store, source, { split: splitOnImport })))()
           }
         }}
       />
-      <LoadingBanner runner={runner} language={language} onReload={() => void (flush.current?.() ?? Promise.resolve()).then(() => location.reload())} />
+      <LoadingBanner runner={runner} language={language} onReload={() => void reloadAfterSave()} />
       <DialogHost />
       {gitDialog && workspace && <GitDialog workspace={workspace} clone={gitDialog === 'clone'} onClone={cloneRepository} onPulled={() => { flush.current = null; setRevision(v => v + 1) }} onClose={() => setGitDialog(null)} />}
       <ContextMenuHost />

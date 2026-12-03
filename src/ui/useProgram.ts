@@ -11,7 +11,8 @@ import type { RunResult, Runner, RuntimeConfig } from '../runtime/runner'
 import { errorNote, type ErrorNote } from '../runtime/explain'
 import { errorLocation, type TraceLocation } from '../runtime/traceback'
 import type { Fs } from '../workspace'
-import { infoDialog, openDialog } from './dialogs'
+import { infoDialog } from './dialogs'
+import { pickEntry } from './pickEntry'
 import type { EditorHost } from './editorHost'
 import { useRunnerState } from './hooks'
 import type { Session } from './session'
@@ -69,7 +70,7 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
     return () => {
       stale = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
   }, [runner, catalog, settingsLoaded, configKey])
 
   const jumpTo = useCallback(
@@ -98,60 +99,27 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
     [fs, session, refresh],
   )
 
-  /** The file "Run" executes: the configured entry, main.py when the entry is gone, or the user's choice when there is no main.py. */
-  const resolveEntry = useCallback(
-    async (entries: readonly { path: string }[], configured: string): Promise<string | null> => {
-      if (entries.some((e) => e.path === configured)) return configured
-      if (entries.some((e) => e.path === ENTRY_DEFAULT)) {
-        if (configured !== ENTRY_DEFAULT) await setEntry?.(ENTRY_DEFAULT) // the chosen file came back as main.py: remember that
-        return ENTRY_DEFAULT
-      }
-      const python = entries
-        .filter((e) => e.path.endsWith('.py'))
-        .map((e) => e.path)
-        .sort()
-      if (python.length === 0) {
-        await infoDialog(t('dialog.error'), t('run.noEntry', { entry: ENTRY_DEFAULT }))
-        return null
-      }
-      // A single Python file leaves nothing to choose; more than one: ask which one starts the program.
-      if (python.length === 1) {
-        await setEntry?.(python[0] as string)
-        return python[0] as string
-      }
-      const values = await openDialog({
-        title: t('run.entry.title'),
-        message: t('run.entry.message'),
-        fields: [
-          {
-            kind: 'radio',
-            key: 'entry',
-            label: t('run.entry.label'),
-            initial: python[0] as string,
-            options: python.map((path) => ({ value: path, label: path })),
-          },
-        ],
-        submit: 'run.run',
-      })
-      const chosen = typeof values?.entry === 'string' && values.entry !== '' ? values.entry : null
-      if (!chosen) return null // cancelled: nothing runs
-      await setEntry?.(chosen)
-      return chosen
-    },
-    [setEntry],
-  )
-
   const run = useCallback(async () => {
     if (!session || launching) return
     setLaunching(true)
     try {
-      await session.saveAll()
+      try {
+        await session.saveAll()
+      } catch {
+        await infoDialog(t('dialog.error'), t('save.failedRun'))
+        return
+      }
       host.current?.clearErrors()
       // the stored settings decide what runs; read them now, never start with stale or default values
       const fresh = await (freshSettings ? freshSettings() : Promise.resolve(settings))
       const entries = (await fs.list()).filter((e) => e.kind === 'file')
-      const entry = await resolveEntry(entries, fresh.entry)
-      if (!entry) return
+      const paths = entries.map((file) => file.path)
+      const entry = await pickEntry(fs, paths, fresh.entry, 'run.run')
+      if (!entry) {
+        if (!paths.some((path) => path.endsWith('.py'))) await infoDialog(t('dialog.error'), t('run.noEntry', { entry: ENTRY_DEFAULT }))
+        return
+      }
+      if (entry !== fresh.entry) await setEntry?.(entry)
       const files: Record<string, Uint8Array> = {}
       for (const e of entries) files[e.path] = await fs.readBytes(e.path)
       // what is about to run (not what is in the editor when it ends: that may have been edited meanwhile)
@@ -177,7 +145,7 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
     } finally {
       setLaunching(false)
     }
-  }, [session, launching, fs, catalog, settings, freshSettings, runner, host, mode, applyChanges, jumpTo, resolveEntry, onWorked, restorePoint])
+  }, [session, launching, fs, catalog, settings, freshSettings, runner, host, mode, applyChanges, jumpTo, setEntry, onWorked, restorePoint])
 
   const stop = useCallback(async () => {
     const changes = await runner.stop()

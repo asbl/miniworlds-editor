@@ -104,10 +104,16 @@ with sync_playwright() as p:
         found = violations(page)
         check(f"{scheme}: no violations with the signature tooltip", found == [], json.dumps(found))
         page.keyboard.press("Escape")
-        page.get_by_role("button", name="Einstellungen").click()
+        settings_button = page.get_by_role("button", name="Einstellungen")
+        settings_button.click()
         page.wait_for_selector("dialog[open]")
         found = violations(page)
         check(f"{scheme}: no violations in the settings dialog", found == [], json.dumps(found))
+        page.keyboard.press("Escape")
+        check(
+            f"{scheme}: closing the dialog gives the focus back to its button",
+            eventually(lambda: settings_button.evaluate("b => b === document.activeElement"), 3000),
+        )
         page.close()
     browser.close()
 

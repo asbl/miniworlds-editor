@@ -18,6 +18,8 @@ export interface SessionState {
   active: string | null
   /** Paths with edits that are not yet in the file system. */
   dirty: ReadonlySet<string>
+  /** Paths whose last write failed; the edits are still kept and are tried again. */
+  failed: ReadonlySet<string>
 }
 
 /**
@@ -25,9 +27,12 @@ export interface SessionState {
  * components subscribe and render `state`.
  */
 export class Session {
-  state: SessionState = { open: [], active: null, dirty: new Set() }
-  private latest = new Map<string, string>()
+  state: SessionState = { open: [], active: null, dirty: new Set(), failed: new Set() }
+  private latest = new Map<string, { text: string }>()
+  private writes = new Map<string, Promise<unknown>>()
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private retryAttempts = new Map<string, number>()
   private listeners = new Set<() => void>()
   private editListeners = new Set<() => void>()
 
@@ -37,6 +42,8 @@ export class Session {
     private autosaveMs = 500,
     /** Where autosave writes to, when that differs from `fs` (a shared project: typing is already in the room). */
     private saver: Fs = fs,
+    /** Delays before a failed save is tried again; afterwards only on request (banner button). */
+    private retryDelays: readonly number[] = [1000, 5000, 30000],
   ) {}
 
   subscribe(listener: () => void): () => void {
@@ -51,7 +58,12 @@ export class Session {
 
   /** Text as the user sees it: the unsaved edit if there is one, otherwise the file. */
   async readText(path: string): Promise<string> {
-    return this.latest.get(path) ?? (await this.fs.read(path))
+    return this.latest.get(path)?.text ?? (await this.fs.read(path))
+  }
+
+  /** Pending text edits, for a backup when writing to the file system failed. */
+  pendingTexts(): Record<string, string> {
+    return Object.fromEntries([...this.latest].map(([path, edit]) => [path, edit.text]))
   }
 
   /** Notified on every edit in the editor (e.g. for auto-reload). */
@@ -67,30 +79,110 @@ export class Session {
 
   /** Called by the editor on every change. */
   edit(path: string, text: string): void {
+    this.latest.set(path, { text })
     this.editListeners.forEach((l) => l())
-    this.latest.set(path, text)
+    // a new edit after making room (or reconnecting) deserves a fresh set of automatic retries
+    if (this.state.failed.has(path)) this.retryAttempts.delete(path)
     if (!this.state.dirty.has(path)) this.set({ dirty: new Set(this.state.dirty).add(path) })
     clearTimeout(this.timers.get(path))
     this.timers.set(path, setTimeout(() => void this.save(path), this.autosaveMs))
   }
 
-  async save(path: string): Promise<void> {
-    const text = this.latest.get(path)
-    if (text === undefined) return
-    clearTimeout(this.timers.get(path))
-    this.timers.delete(path)
-    await this.saver.write(path, text)
-    // an edit that arrived while writing keeps the path dirty
-    if (this.latest.get(path) === text) {
-      this.latest.delete(path)
-      const dirty = new Set(this.state.dirty)
-      dirty.delete(path)
-      this.set({ dirty })
+  /**
+   * Writes one pending edit. Returns false when the write failed: the edit stays in memory, the path is listed in
+   * `state.failed`, and it is retried. This method never rejects, so timers and `pagehide` cannot leave an unhandled
+   * rejection behind.
+   */
+  save(path: string): Promise<boolean> {
+    return this.queueWrite(path, async () => {
+      const edit = this.latest.get(path)
+      if (edit === undefined) {
+        this.clearRetry(path)
+        return true
+      }
+      clearTimeout(this.timers.get(path))
+      this.timers.delete(path)
+      try {
+        await this.saver.write(path, edit.text)
+      } catch (error) {
+        this.markFailed(path, error)
+        return false
+      }
+      this.finishWrite(path, edit)
+      return true
+    })
+  }
+
+  private queueWrite<T>(path: string, write: () => Promise<T>): Promise<T> {
+    const previous = this.writes.get(path)
+    const run = previous ? previous.catch(() => {}).then(write) : write()
+    this.writes.set(path, run)
+    return run.finally(() => {
+      if (this.writes.get(path) === run) this.writes.delete(path)
+    })
+  }
+
+  /** Flush edits and wait for pending writes before exporting or changing projects. */
+  async saveAll(): Promise<void> {
+    while (this.latest.size || this.writes.size) {
+      const paths = new Set([...this.latest.keys(), ...this.writes.keys()])
+      const results = await Promise.all([...paths].map((path) =>
+        this.latest.has(path) ? this.save(path) : this.writes.get(path)?.then(() => true, () => false)))
+      if (results.some((ok) => ok === false)) throw new Error('save-failed')
     }
   }
 
-  async saveAll(): Promise<void> {
-    await Promise.all([...this.latest.keys()].map((p) => this.save(p)))
+  /** Try the files that could not be saved again now (the button in the warning bar). Never rejects. */
+  async retryAll(): Promise<void> {
+    const paths = [...this.state.failed]
+    for (const path of paths) {
+      this.clearRetry(path)
+      this.retryAttempts.delete(path)
+    }
+    await Promise.all(paths.map((path) => this.save(path)))
+  }
+
+  private markSaved(path: string): void {
+    const dirty = new Set(this.state.dirty)
+    dirty.delete(path)
+    const failed = new Set(this.state.failed)
+    failed.delete(path)
+    if (dirty.size !== this.state.dirty.size || failed.size !== this.state.failed.size) this.set({ dirty, failed })
+  }
+
+  private markFailed(path: string, error: unknown): void {
+    console.warn(`Session: ${path} could not be saved`, error)
+    if (!this.state.failed.has(path)) this.set({ failed: new Set(this.state.failed).add(path) })
+    this.scheduleRetry(path)
+  }
+
+  private clearFailed(path: string): void {
+    if (!this.state.failed.has(path)) return
+    const failed = new Set(this.state.failed)
+    failed.delete(path)
+    this.set({ failed })
+  }
+
+  private scheduleRetry(path: string): void {
+    if (this.retryTimers.has(path)) return
+    const attempt = this.retryAttempts.get(path) ?? 0
+    const delay = this.retryDelays[attempt]
+    if (delay === undefined) return
+    this.retryAttempts.set(path, attempt + 1)
+    this.retryTimers.set(
+      path,
+      setTimeout(() => {
+        this.retryTimers.delete(path)
+        void this.save(path)
+      }, delay),
+    )
+  }
+
+  private clearRetry(path: string): void {
+    const timer = this.retryTimers.get(path)
+    if (timer === undefined) return
+    clearTimeout(timer)
+    this.retryTimers.delete(path)
   }
 
   async open(path: string, at?: { line: number; column: number; length: number }): Promise<void> {
@@ -121,15 +213,31 @@ export class Session {
   }
 
   /** Write a file from outside the editor (generated import, replace-all) and refresh it if open. */
-  async writeText(path: string, text: string): Promise<void> {
-    clearTimeout(this.timers.get(path))
-    this.timers.delete(path)
-    this.latest.delete(path)
-    await this.fs.write(path, text)
-    const dirty = new Set(this.state.dirty)
-    dirty.delete(path)
-    this.set({ dirty })
-    await this.reload(path)
+  writeText(path: string, text: string): Promise<void> {
+    const pending = this.latest.get(path)
+    return this.queueWrite(path, async () => {
+      try {
+        await this.fs.write(path, text)
+      } catch (error) {
+        if (this.latest.has(path)) this.markFailed(path, error)
+        throw error
+      }
+      this.finishWrite(path, pending)
+      await this.reload(path)
+    })
+  }
+
+  private finishWrite(path: string, edit: { text: string } | undefined): void {
+    this.clearRetry(path)
+    this.retryAttempts.delete(path)
+    if (this.latest.get(path) === edit) {
+      clearTimeout(this.timers.get(path))
+      this.timers.delete(path)
+      this.latest.delete(path)
+      this.markSaved(path)
+    } else {
+      this.clearFailed(path)
+    }
   }
 
   /** Re-read an open text file from disk (after it changed on disk). */
@@ -144,10 +252,14 @@ export class Session {
     for (const p of this.state.open.filter((o) => o === path || o.startsWith(path + '/'))) {
       clearTimeout(this.timers.get(p))
       this.timers.delete(p)
+      this.clearRetry(p)
+      this.retryAttempts.delete(p)
       this.latest.delete(p)
       const dirty = new Set(this.state.dirty)
       dirty.delete(p)
-      this.set({ dirty })
+      const failed = new Set(this.state.failed)
+      failed.delete(p)
+      this.set({ dirty, failed })
       await this.close(p)
     }
   }
@@ -159,16 +271,19 @@ export class Session {
     if (affected.length === 0) return
     const pending = new Map<string, string>()
     for (const p of affected) {
-      const text = this.latest.get(p)
+      const text = this.latest.get(p)?.text
       if (text !== undefined) pending.set(rename(p), text)
       clearTimeout(this.timers.get(p))
       this.timers.delete(p)
+      this.clearRetry(p)
+      this.retryAttempts.delete(p)
       this.latest.delete(p)
       this.surface.forget(p)
     }
     const wasActive = this.state.active
     const dirty = new Set([...this.state.dirty].filter((p) => !affected.includes(p)))
-    this.set({ open: this.state.open.map(rename), dirty, active: wasActive ? rename(wasActive) : null })
+    const failed = new Set([...this.state.failed].filter((p) => !affected.includes(p)))
+    this.set({ open: this.state.open.map(rename), dirty, failed, active: wasActive ? rename(wasActive) : null })
     for (const [path, text] of pending) this.edit(path, text)
     if (wasActive && affected.includes(wasActive)) await this.show(rename(wasActive))
   }
@@ -176,6 +291,9 @@ export class Session {
   dispose(): void {
     this.timers.forEach((t) => clearTimeout(t))
     this.timers.clear()
+    this.retryTimers.forEach((t) => clearTimeout(t))
+    this.retryTimers.clear()
+    this.retryAttempts.clear()
     this.listeners.clear()
     this.editListeners.clear()
   }

@@ -20,7 +20,11 @@ describe('local desktop server', () => {
     expect(index.status).toBe(200)
     expect(await index.text()).toBe('<html>editor</html>')
     expect(index.headers.get('content-type')).toContain('text/html')
-    expect(index.headers.get('content-security-policy')).toContain("worker-src 'self' blob:")
+    const csp = index.headers.get('content-security-policy') ?? ''
+    expect(csp).toContain("worker-src 'self' blob:")
+    // the page is served from 127.0.0.1:port, so 'self' is that origin: no wildcard for local ports
+    expect(csp).not.toContain('http://127.0.0.1:*')
+    expect(csp).not.toContain('http://localhost:*')
     const script = await fetch(server.origin + '/app.js')
     expect(script.headers.get('content-type')).toContain('text/javascript')
     const config = await fetch(server.origin + '/config.json')

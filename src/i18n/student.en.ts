@@ -40,6 +40,7 @@ export const studentEn: Record<keyof typeof studentDe, string> = {
   'explain.syntax.return': '“return” belongs inside a method (def …), not outside.',
   'explain.syntax.char': 'A character does not fit here, e.g. a curly quotation mark instead of a plain " or a letter inside a number.',
   'explain.syntax.other': 'Python does not understand this line. Often something small is missing: colon, bracket, quotation mark. Look at the line before as well.',
+  'explain.encoding': 'This file is not stored as UTF-8 (an old Windows encoding), so Python cannot read it. In the project menu, “Check project” converts the umlauts.',
 
   'world.view': 'View',
   'guides.coords': 'Coordinates and grid',
@@ -48,6 +49,7 @@ export const studentEn: Record<keyof typeof studentDe, string> = {
   'inspector.title': 'Properties of {cls}',
   'inspector.direction': 'direction',
   'inspector.close': 'Clear selection',
+  'inspector.none': 'Click an actor to see its values.',
   'inspector.fields': 'Own attributes',
 
   'blocks.button': "Blocks",

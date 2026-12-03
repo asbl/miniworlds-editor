@@ -80,6 +80,11 @@ with sync_playwright() as p:
     dialog.get_by_role("button", name="Diese Datei zurückholen").click()
     ok(page)  # info: restored
     page.locator(".history-dialog").get_by_role("button", name="Schließen").click()
+    check(
+        "closing the snapshot gives the focus back to the row that opened it",
+        eventually(lambda: page.evaluate("document.activeElement?.classList.contains('history-row') ?? false"), 3000),
+        page.evaluate("document.activeElement?.outerHTML?.slice(0, 80)"),
+    )
     page.locator(".tab-name", has_text="main.py").click()
     check("restore put the older text back", eventually(lambda: "erste Aenderung" in editor_text(page) and "zweite Aenderung" not in editor_text(page), 5000), editor_text(page)[-80:])
     history_tab(page)

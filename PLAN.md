@@ -1,4 +1,4 @@
-# miniworlds-editor – Plan (Stand v4, 2026-11-17)
+# miniworlds-editor – Plan (Stand v5, 2026-12-03)
 
 Ein leichtgewichtiger, **miniworlds-first** Editor, der im Browser läuft (Zero-Install),
 Python über **Pyodide** ausführt und sich an **Greenfoot** orientiert. Mit ihm kann man
@@ -480,3 +480,52 @@ Umgesetzt und getestet (Vitest 601 Tests, Typprüfung und `npm run build:offline
 
 Weiter offen: Moodle-Abnahme mit einer Klasse, Electron-Pakete auf echten Geräten, S6 (Safari/Chromebook), Debugging.
 
+### Klassen aus der Startdatei in eigene Dateien (2026-12-02, Branch `fix/lti-start-before-autoopen`)
+
+Erstfassung umgesetzt und geprüft. Die nachfolgenden Audit-Korrekturen sind in den Punkten unten und in `docs/klassen-split.md` berücksichtigt.
+Plan und Begründung: `docs/klassen-split.md`.
+
+- **Warum:** ein importiertes Schülerprojekt ist eine `main.py` mit mehreren Klassen. Das Diagramm zeigt sie, aber
+  „Neue Klasse“, Umbenennen und Unterklasse sind für Einzeldatei-Projekte abgeschaltet — die Klasse sieht ein
+  Diagramm, das sie nicht benutzen kann.
+- **Teilen** (`src/project/split.ts`, Lezer, ohne Engine): jede sicher verschiebbare Top-Level-Klasse der Startdatei wird
+  `classes/<Name>.py` mit den Importen, die sie braucht, und `from classes.<Basis> import <Basis>` für eigene
+  Basen; die Startdatei behält Docstring, Kommentare, Konstanten, Objekterzeugung und `__main__` und importiert
+  jede Klasse. Grenzen: eine Klasse, die eine Modul-Konstante/-Funktion oder eine bleibende Klasse braucht,
+  bleibt (sonst `from main import …` = Zirkelimport); Zyklen bleiben zusammen in der Startdatei; nur die
+  Startdatei wird geteilt, weitere Wurzeldateien bleiben unangetastet.
+- **Schreiben** (`src/project/convert.ts`): Verlaufsstand `before-split` vorher, dann Klassendateien, Startdatei
+  und `project.toml` (mit gepinnter Version und Paketen aus den Altprojekt-Einstellungen) in einem
+  `exclusive`-Block; scheitert etwas, wird der alte Stand zurückgeschrieben. Geschrieben wird über den `fs` des
+  offenen Workspace, damit Serverprojekte die Änderung als Entwurf synchronisieren.
+- **Beim Import** (Häkchen in der Importhilfe, Standard aus, pro Browser gemerkt): Ordner, ZIP, lose Dateien
+  und Drag & Drop bieten nach dem Import eine bestätigungspflichtige Vorschau.
+- **Nachträglich**: Menü Projekt → „In Klassen pro Datei umwandeln …“ zeigt vorher, welche Klasse wohin zieht und
+  welche mit welchem Grund bleibt, und schreibt erst nach „Umwandeln“. Danach ist das Projekt ein
+  Mehrdatei-Projekt: Badge weg, alle Werkzeuge am Diagramm an.
+- **Soll-Vergleich:** die sechs Vorlagen aus `src/templates/` (Ergebnis von `scripts/split_scenarios.py`) wieder
+  in Abhängigkeitsreihenfolge zusammengesetzt und erneut geteilt. Die Tests vergleichen die verschiebbaren
+  Klassendateien und prüfen die erhaltene Reihenfolge der Startdatei.
+
+### Fehlergrenzen, Zeitlimits und Audit-Korrekturen (2026-12-03, Branch `feat/import-check-and-robustness`)
+
+- **Fehlergrenzen:** [ErrorBoundary.tsx](../src/ui/ErrorBoundary.tsx) fängt einen Absturz der Oberfläche ab,
+  [globalErrors.ts](../src/ui/globalErrors.ts) zeigt abgelehnte Promises und Ausnahmen außerhalb der
+  Komponenten als nicht blockierende Leiste, `index.html` erklärt die Seite, wenn das Modul nie läuft.
+- **Zeitlimits und Lebenszeichen:** `BOOT_TIMEOUT_MS`, `RPC_TIMEOUT_MS`, `INSTALL_TIMEOUT_MS` und
+  `HEARTBEAT_MS` in [config.ts](../src/runtime/config.ts) begrenzen Boot, Anfragen, Installationen und
+  erkennen einen toten Worker; `runner.py` beantwortet den Heartbeat.
+- **Verlaufs-Sperre:** [locked.ts](../src/workspace/locked.ts) serialisiert Verlaufs-, Umwandlungs- und
+  Serverzugriffe über einen gemeinsamen `navigator.locks`-Namen, damit zwei Tabs den Index nicht zerlegen.
+- **ZIP-Rettung:** scheitert ein Autosave, bietet der Hinweis ein Notfall-ZIP mit den ungespeicherten Texten
+  an ([zip.ts](../src/project/zip.ts)).
+- **Referenz:** deutsche Erstabdeckung der Engine-Texte ([docs.de.ts](../src/api/docs.de.ts)), Anpassung an
+  die Editor-Sprache, Klick öffnet zuerst die Beschreibung mit „Hinzufügen“, und die Klassenauswahl zeigt nur
+  Klassen, die im Programm vorkommen (Umschalter für alle).
+- **Import eigener Projekte:** Startdatei wird vorgeschlagen statt erfragt (Rangfolge mit Begründung), eine
+  Umwandlung in Klassen pro Datei ist beim Import und nachträglich möglich (`docs/klassen-split.md`).
+- **Audit-Korrekturen (P2 aus `audit/gesamt-2026-12-03/`):** ein Stop wird nicht mehr als „beendet“ verbucht,
+  Aufgaben aus der Laufzeit werden beim Stop neu eingesammelt, „Alle ersetzen“ sichert vorher den Verlauf,
+  Dialoge warten aufeinander statt sich zu verdrängen, die Collab-Einladung liegt nur noch im
+  `sessionStorage`, die CI fährt alle lauffähigen Browsersuiten, und die Desktop-App erlaubt `about:blank`
+  wieder. Alle offenen Punkte stehen im Audit-Bericht.

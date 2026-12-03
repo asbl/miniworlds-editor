@@ -8,12 +8,20 @@ export const MAX_ZIP_BYTES = 150 * 1024 * 1024
 const STORED = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'zip', 'ogg', 'mp3'])
 export const JUNK = /(^|\/)(__MACOSX|__pycache__|\.git|\.DS_Store|Thumbs\.db)(\/|$)/
 
-export async function exportZip(fs: Fs): Promise<Uint8Array> {
-  const data: Zippable = {}
-  for (const entry of await fs.list()) {
-    if (entry.kind !== 'file' || JUNK.test(entry.path)) continue
+/**
+ * `overlay` holds pending editor texts (a save failed): they are written into the ZIP instead of the stored bytes,
+ * so a backup made at that moment really contains the newest work. The project itself is not changed.
+ */
+export async function exportZip(fs: Fs, overlay: Record<string, string> = {}): Promise<Uint8Array> {
+  const data: Zippable = Object.create(null)
+  const encode = new TextEncoder()
+  const paths = new Set((await fs.list()).filter((entry) => entry.kind === 'file').map((entry) => entry.path))
+  for (const path of Object.keys(overlay)) paths.add(path)
+  for (const path of paths) {
+    if (JUNK.test(path)) continue
+    const bytes = Object.hasOwn(overlay, path) ? encode.encode(overlay[path]) : await fs.readBytes(path)
     // images are already compressed; storing them is faster and not larger
-    data[entry.path] = [await fs.readBytes(entry.path), { level: STORED.has(extensionOf(entry.path)) ? 0 : 6 }]
+    data[path] = [bytes, { level: STORED.has(extensionOf(path)) ? 0 : 6 }]
   }
   return zipSync(data)
 }

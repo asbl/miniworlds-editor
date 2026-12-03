@@ -52,33 +52,59 @@ export function Sidebar(p: Props) {
       { label: t('files.upload'), onSelect: () => upload.current?.click(), divider: true },
     ],
     // the handlers are recreated on every render; what matters is what they use
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
     [lang, p.kind, p.session, p.entries],
   )
   const { tab } = p
+  // the tabs of the sidebar, in the order the arrow keys walk them
+  const tabs: Array<{ id: SidebarTab; label: string; title?: string; onSelect?: () => void }> = [
+    { id: 'files', label: t('files.title') },
+    { id: 'classes', label: t('uml.title') },
+    { id: 'objects', label: t('objects.title') },
+    { id: 'api', label: t('api.title') },
+    { id: 'search', label: t('search.title'), title: 'Ctrl+Shift+F', onSelect: p.onOpenSearch },
+  ]
+  const choose = (entry: { id: SidebarTab; onSelect?: () => void }) => entry.onSelect?.() ?? p.onTab(entry.id)
+  const keys = (event: KeyboardEvent) => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const at = Math.max(0, tabs.findIndex((entry) => entry.id === tab))
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+    const target = tabs[next]
+    if (!target) return
+    choose(target)
+    document.getElementById(`sidebar-tab-${target.id}`)?.focus()
+  }
   return (
     <section class={tab === 'classes' || tab === 'objects' ? 'sidebar wide' : 'sidebar'} aria-label={t('a11y.sidebar')}>
       <div class="sidebar-tabs">
-        <div class="tab-list" role="tablist" aria-label={t('a11y.sidebar')}>
-          <button type="button" role="tab" aria-selected={tab === 'files'} onClick={() => p.onTab('files')}>
-            {t('files.title')}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'classes'} onClick={() => p.onTab('classes')}>
-            {t('uml.title')}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'objects'} onClick={() => p.onTab('objects')}>
-            {t('objects.title')}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'api'} onClick={() => p.onTab('api')}>
-            {t('api.title')}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'search'} onClick={p.onOpenSearch} title="Ctrl+Shift+F">
-            {t('search.title')}
-          </button>
+        <div class="tab-list" role="tablist" aria-label={t('a11y.sidebar')} onKeyDown={keys}>
+          {tabs.map((entry) => (
+            <button
+              type="button"
+              role="tab"
+              id={`sidebar-tab-${entry.id}`}
+              aria-selected={tab === entry.id}
+              aria-controls="sidebar-panel"
+              tabIndex={tab === entry.id ? 0 : -1}
+              title={entry.title}
+              onClick={() => choose(entry)}
+            >
+              {entry.label}
+            </button>
+          ))}
         </div>
         {tab === 'files' && <Menu label="+" title={t('files.newFile')} items={addMenu} align="right" />}
       </div>
       {p.kind === 'legacy' && <p class="badge">{t('project.legacyBadge')}</p>}
+      <div
+        role="tabpanel"
+        id="sidebar-panel"
+        class="sidebar-panel"
+        aria-labelledby={tab === 'history' ? undefined : `sidebar-tab-${tab}`}
+        aria-label={tab === 'history' ? t('history.title') : undefined}
+        tabIndex={-1}
+      >
       {tab === 'classes' ? (
         p.classes
       ) : tab === 'objects' ? (
@@ -93,8 +119,9 @@ export function Sidebar(p: Props) {
           <HistoryPanel snapshots={p.historyApi.snapshots} available={p.historyApi.history !== null} onOpen={p.onOpenSnapshot} onSave={p.onSaveVersion} />
         </div>
       ) : (
-        p.session && <SearchPanel session={p.session} focusSignal={p.searchSignal} onChanged={p.onChanged} />
+        p.session && <SearchPanel session={p.session} focusSignal={p.searchSignal} onChanged={p.onChanged} record={p.historyApi.record} />
       )}
+      </div>
       <input
         ref={upload}
         type="file"

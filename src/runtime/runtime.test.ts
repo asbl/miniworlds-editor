@@ -88,6 +88,20 @@ describe('project settings', () => {
     expect(await loadSettings(fs, 'legacy', 'Alt', kv)).toEqual({ miniworlds: '4.3.0.1', packages: [], entry: 'main.py' })
     expect(await loadSettings(fs, 'legacy', 'Other', kv)).toEqual({ miniworlds: null, packages: [], entry: 'main.py' })
   })
+  it('a hand-edited project.toml keeps its comments and foreign keys when settings are saved', async () => {
+    const fs = new MemoryFs()
+    await fs.write('project.toml', '# Klasse 7b\n[project]\nname = "Spiel"  # Arbeitstitel\nentry = "main.py"\n\n[lehrer]\nnote = "nicht löschen"\n')
+    await saveSettings(fs, 'project', 'Spiel', store(), { miniworlds: '4.4.0.16', packages: ['six==1.16'], entry: 'start.py' })
+    const text = await fs.read('project.toml')
+    expect(text).toContain('# Klasse 7b')
+    expect(text).toContain('name = "Spiel"  # Arbeitstitel')
+    expect(text).toContain('[lehrer]\nnote = "nicht löschen"')
+    expect(text).toContain('entry = "start.py"')
+    expect(text).toContain('miniworlds = "4.4.0.16"')
+    expect(text).toContain('requires = ["six==1.16"]')
+    // and the result still says what was asked for
+    expect(await loadSettings(fs, 'project', 'Spiel', store())).toEqual({ miniworlds: '4.4.0.16', packages: ['six==1.16'], entry: 'start.py' })
+  })
   it('survives a broken project.toml and corrupt stored JSON', async () => {
     const fs = new MemoryFs()
     await fs.write('project.toml', 'this is = = not toml')
@@ -97,6 +111,8 @@ describe('project settings', () => {
     expect(await loadSettings(fs, 'legacy', 'X', kv)).toEqual({ miniworlds: null, packages: [], entry: 'main.py' })
     await saveSettings(fs, 'project', 'X', store(), { miniworlds: null, packages: [], entry: 'main.py' }) // rewrites broken file
     expect(await fs.read('project.toml')).toContain('name = "X"')
+    // what could not be read is kept, not thrown away
+    expect(await fs.read('project.toml.broken')).toBe('this is = = not toml')
   })
   it('cleans requirement lists', () => {
     expect(cleanRequirements([' requests ', '', 'requests', 'six==1.16'])).toEqual(['requests', 'six==1.16'])

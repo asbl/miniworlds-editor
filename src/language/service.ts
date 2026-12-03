@@ -109,6 +109,8 @@ export class LanguageService {
    */
   ensure(miniworlds: string | null): Promise<boolean> {
     if (this.worker && this.bootedFor === miniworlds && this.ready) return this.ready
+    // the same worker, booted for "newest", which turned out to be exactly the version now asked for: keep it
+    if (this.worker && this.ready && this.bootedFor === null && this.installed !== null && this.installed === miniworlds) return this.ready
     if (this.worker && this.ready && this.state.phase === 'booting' && this.bootedFor === null && miniworlds !== null) {
       this.wanted = miniworlds
       return this.ready

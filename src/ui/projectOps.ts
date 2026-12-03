@@ -7,8 +7,15 @@ import { createFromTemplate, TEMPLATES } from '../templates'
 import { exportZip, importZip, ZipError } from '../project/zip'
 import { FolderError, importFolder, isSkipped, type FolderSource } from '../project/folder'
 import { detectKind, ENTRY_DEFAULT } from '../project/manifest'
-import { copyAll, validateProjectName, type ProjectStore } from '../workspace'
+import { copyAll, validateProjectName, type ProjectStore, type Workspace } from '../workspace'
 import { infoDialog, openDialog, confirmDialog } from './dialogs'
+import { History } from '../history/history'
+import { browserKeyValue, loadSettings, saveSettings } from '../project/settings'
+import { ConversionChanged, convertToClassFiles, previewClassConversion } from '../project/convert'
+import { pickEntry } from './pickEntry'
+import { ConvertPreview } from './project/ConvertPreview'
+import { CheckReport } from './project/CheckReport'
+import { fixAssetPaths, fixEncoding, fixableAssets, inspectProject } from '../project/inspect'
 
 const LAST_KEY = 'miniworlds-editor.project'
 
@@ -127,39 +134,177 @@ function download(filename: string, bytes: Uint8Array): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export async function exportProjectZip(store: ProjectStore, name: string): Promise<void> {
-  download(`${name}.zip`, await exportZip((await store.open(name)).fs))
+export interface ImportOptions {
+  /** Classes of the start file get files of their own (`docs/klassen-split.md`). */
+  split?: boolean
+}
+
+export interface CheckOptions {
+  /** Files just imported: the dialog then always confirms the import, also when nothing is wrong. */
+  imported?: number
+  /** Report the state even when nothing was found (the check opened from the menu). */
+  force?: boolean
+}
+
+/** How often the check may correct and ask again: every round fixes at least one finding, five is far more than real. */
+const CHECK_ROUNDS = 5
+
+/**
+ * "Projekt prüfen": names what would keep an imported project from running — picture and sound references that no file
+ * matches, Python files from an old Windows editor, no Python file at all — and offers the corrections. Nothing is written
+ * without a click, and after a correction the check runs again, so the pupil sees what is left.
+ */
+export async function checkProject(workspace: Workspace, name: string, options: CheckOptions = {}): Promise<number> {
+  const entries = await workspace.fs.list()
+  const kind = detectKind(entries)
+  const entry = (await loadSettings(workspace.fs, kind, name, browserKeyValue())).entry
+  let state = options
+  let written = 0
+  for (let round = 0; round < CHECK_ROUNDS; round++) {
+    const check = await inspectProject(workspace.fs, entry)
+    const fixable = fixableAssets(check)
+    const findings = fixable.length > 0 || check.assets.length > 0 || check.legacy.length > 0 || check.python.length === 0
+    if (state.imported === undefined && !findings && !state.force) return written
+    const actions: { label: string; apply: () => Promise<number> }[] = []
+    if (!workspace.readOnly) {
+      if (fixable.length > 0) actions.push({ label: t('project.check.fixAssets'), apply: () => fixAssetPaths(workspace.fs, fixable) })
+      if (check.legacy.length > 0) actions.push({ label: t('project.check.fixEncoding'), apply: () => fixEncoding(workspace.fs, check.legacy) })
+    }
+    let chosen: (() => Promise<number>) | null = null
+    await openDialog({
+      title: t('project.check.title'),
+      body: h(CheckReport, { check, name, entry, imported: state.imported }),
+      info: actions.length === 0,
+      extra: actions.map((action) => ({ label: action.label, close: true, onClick: () => { chosen = action.apply } })),
+    })
+    if (!chosen) return written
+    const apply = chosen as () => Promise<number>
+    state = { imported: undefined, force: true }
+    const changed = await apply()
+    written += changed
+    if (changed === 0) return written // the correction could not write anything: asking again would only repeat itself
+  }
+  return written
+}
+
+async function finishImport(workspace: Workspace, name: string, options: ImportOptions, zipCount?: number): Promise<void> {
+  try {
+    const entries = await workspace.fs.list()
+    const paths = entries.filter((file) => file.kind === 'file').map((file) => file.path)
+    const kind = detectKind(entries)
+    const store = browserKeyValue()
+    const settings = await loadSettings(workspace.fs, kind, name, store)
+    const entry = await pickEntry(workspace.fs, paths, settings.entry, 'dialog.ok')
+    if (entry && entry !== settings.entry) await saveSettings(workspace.fs, kind, name, store, { ...settings, entry })
+    if (entry && options.split && await promptConvertToClasses(workspace, name)) return
+    await checkProject(workspace, name, { imported: zipCount })
+  } catch (error) {
+    await infoDialog(t('dialog.error'), t('project.importSetupFailed', { reason: String(error) }))
+  }
+}
+
+/** Preview a conversion and repeat the confirmation if another writer changed the project. */
+export async function promptConvertToClasses(workspace: Workspace, name: string): Promise<boolean> {
+  const history = workspace.history ? new History(workspace.history) : null
+  for (;;) {
+    const entries = await workspace.fs.list()
+    const kind = detectKind(entries)
+    const store = browserKeyValue()
+    const settings = await loadSettings(workspace.fs, kind, name, store)
+    const paths = entries.filter((file) => file.kind === 'file').map((file) => file.path)
+    const entry = await pickEntry(workspace.fs, paths, settings.entry, 'dialog.ok')
+    if (!entry) {
+      if (!paths.some((path) => path.endsWith('.py'))) {
+        await infoDialog(t('project.convert.title'), t('project.convert.missing', { file: settings.entry }))
+      }
+      return false
+    }
+    if (entry !== settings.entry) await saveSettings(workspace.fs, kind, name, store, { ...settings, entry })
+    const expected = await previewClassConversion(workspace.fs, entry)
+    const { plan } = expected
+    if (!plan.ok) {
+      const key = plan.problems[0]?.reason === 'syntax' ? 'project.convert.syntax' : 'project.convert.missing'
+      await infoDialog(t('project.convert.title'), t(key, { file: entry }))
+      return false
+    }
+    const answer = await openDialog({
+      title: t('project.convert.title'),
+      body: h(ConvertPreview, { plan, entry, createManifest: expected.manifestWritten }),
+      ...(plan.moved.length ? { submit: 'project.convert.submit' as const } : { info: true }),
+    })
+    if (!answer || plan.moved.length === 0) return false
+    try {
+      const outcome = await convertToClassFiles({
+        fs: workspace.fs, project: name, entry, settings, expected,
+        record: history ? (texts) => history.record(texts, 'before-split') : undefined,
+      })
+      if (!outcome.undo) return false
+      let undo = false
+      await openDialog({
+        title: t('project.convert.title'),
+        message: t(history ? 'project.convert.done' : 'project.convert.doneWithoutHistory', { count: outcome.moved.length }),
+        info: true,
+        extra: [{
+          label: t('project.convert.undo'),
+          close: true,
+          onClick: () => { undo = true },
+        }],
+      })
+      if (undo) {
+        try {
+          await outcome.undo()
+        } catch (error) {
+          const message = error instanceof ConversionChanged
+            ? t('project.convert.undoChanged')
+            : t('project.convert.undoFailed', { reason: error instanceof Error ? error.message : String(error) })
+          await infoDialog(t('dialog.error'), message)
+          return true
+        }
+        await infoDialog(t('project.convert.title'), t('project.convert.undone'))
+        return false
+      }
+      return true
+    } catch (error) {
+      if (!(error instanceof ConversionChanged)) throw error
+      await infoDialog(t('project.convert.title'), t('project.convert.changed'))
+    }
+  }
+}
+
+export async function exportProjectZip(store: ProjectStore, name: string, overlay: Record<string, string> = {}): Promise<void> {
+  download(`${name}.zip`, await exportZip((await store.open(name)).fs, overlay))
 }
 
 /** Creates a project from a ZIP file; returns its name, or null on failure (the user was informed). */
-export async function importProjectZip(store: ProjectStore, file: File): Promise<string | null> {
+export async function importProjectZip(store: ProjectStore, file: File, options: ImportOptions = {}): Promise<string | null> {
   const base = file.name.replace(/\.zip$/i, '').replace(/[\\/:*?"<>|]/g, '_')
   const name = await uniqueProjectName(store, base)
-  const { fs } = await store.open(name)
+  const workspace = await store.open(name)
+  let count: number
   try {
-    const count = await importZip(fs, new Uint8Array(await file.arrayBuffer()))
-    await infoDialog(t('project.importDone', { count }), name)
-    return name
+    count = await importZip(workspace.fs, new Uint8Array(await file.arrayBuffer()))
   } catch (error) {
-    await store.remove(name)
+    await store.remove(name).catch(() => {})
     const reason = error instanceof ZipError ? error.message : String(error)
     await infoDialog(t('dialog.error'), t('project.importFailed', { reason }))
     return null
   }
+  await finishImport(workspace, name, options, count)
+  return name
 }
 
 /**
  * Creates a project from a folder (picked or dropped), named like the folder; returns its name, or null on failure
  * (the user was informed). Stays silent on success, except for a hint when the folder does not look like a program.
  */
-export async function importProjectFolder(store: ProjectStore, source: Promise<FolderSource> | FolderSource): Promise<string | null> {
+export async function importProjectFolder(store: ProjectStore, source: Promise<FolderSource> | FolderSource, options: ImportOptions = {}): Promise<string | null> {
   let name: string | null = null
   try {
     const folder = await source
     name = await uniqueProjectName(store, (folder.name ?? t('project.untitled')).replace(/[\\/:*?"<>|]/g, '_'))
-    const { fs } = await store.open(name)
-    await importFolder(fs, folder)
-    if (detectKind(await fs.list()) === 'other') await infoDialog(t('project.importNoMainTitle'), t('project.importNoMain', { name }))
+    const workspace = await store.open(name)
+    await importFolder(workspace.fs, folder)
+    await finishImport(workspace, name, options)
     return name
   } catch (error) {
     if (name) await store.remove(name).catch(() => {})
@@ -170,7 +315,7 @@ export async function importProjectFolder(store: ProjectStore, source: Promise<F
 }
 
 /** Several dropped folders: one project each; returns the first one made, which is the one to show. */
-export async function importProjectFolders(store: ProjectStore, sources: Promise<FolderSource[]>): Promise<string | null> {
+export async function importProjectFolders(store: ProjectStore, sources: Promise<FolderSource[]>, options: ImportOptions = {}): Promise<string | null> {
   let list: FolderSource[]
   try {
     list = await sources
@@ -181,7 +326,7 @@ export async function importProjectFolders(store: ProjectStore, sources: Promise
   }
   let first: string | null = null
   for (const source of list) {
-    const made = await importProjectFolder(store, source)
+    const made = await importProjectFolder(store, source, options)
     first ??= made
   }
   return first
@@ -192,7 +337,7 @@ export async function importProjectFolders(store: ProjectStore, sources: Promise
  * A single Python file becomes `main.py` (the start file); several keep their names. Returns the project's name, or null on
  * failure (the user was informed).
  */
-export async function importProjectFiles(store: ProjectStore, files: readonly File[]): Promise<string | null> {
+export async function importProjectFiles(store: ProjectStore, files: readonly File[], options: ImportOptions = {}): Promise<string | null> {
   const list = files.filter((f) => !isSkipped(f.name))
   if (list.length === 0) return null
   const python = list.filter((f) => /\.py$/i.test(f.name))
@@ -201,7 +346,7 @@ export async function importProjectFiles(store: ProjectStore, files: readonly Fi
   let name: string | null = null
   try {
     name = await uniqueProjectName(store, first.name.replace(/\.[^.]*$/, '').replace(/[\\/:*?"<>|]/g, '_'))
-    const { fs } = await store.open(name)
+    const workspace = await store.open(name)
     const source: FolderSource = {
       name: null,
       files: list.map((file) => ({
@@ -210,8 +355,8 @@ export async function importProjectFiles(store: ProjectStore, files: readonly Fi
         read: async () => new Uint8Array(await file.arrayBuffer()),
       })),
     }
-    await importFolder(fs, source)
-    if (detectKind(await fs.list()) === 'other') await infoDialog(t('project.importNoMainTitle'), t('project.importNoMain', { name }))
+    await importFolder(workspace.fs, source)
+    await finishImport(workspace, name, options)
     return name
   } catch (error) {
     if (name) await store.remove(name).catch(() => {})
@@ -222,16 +367,16 @@ export async function importProjectFiles(store: ProjectStore, files: readonly Fi
 }
 
 /** Dropped or picked files without a folder: ZIP files become projects of their own, everything else one project. */
-export async function importProjectDropped(store: ProjectStore, files: readonly File[]): Promise<string | null> {
+export async function importProjectDropped(store: ProjectStore, files: readonly File[], options: ImportOptions = {}): Promise<string | null> {
   const zips = files.filter((f) => /\.zip$/i.test(f.name))
   const rest = files.filter((f) => !/\.zip$/i.test(f.name))
   let first: string | null = null
   for (const zip of zips) {
-    const made = await importProjectZip(store, zip)
+    const made = await importProjectZip(store, zip, options)
     first ??= made
   }
   if (rest.length > 0) {
-    const made = await importProjectFiles(store, rest)
+    const made = await importProjectFiles(store, rest, options)
     first ??= made
   }
   return first

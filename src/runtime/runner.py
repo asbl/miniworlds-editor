@@ -14,6 +14,8 @@ import js
 ROOT = "/project"
 _tasks = []
 _host = None  # ScenarioHost while a Greenfoot-style run is active
+_stopping = False  # a stop cancels the program's tasks: their end is not the end of the run
+_exit_sent = False  # one 'exit' per run, however many tasks were watched
 _api_json = None  # miniworlds' API index (built once; the language worker needs it, it cannot import pygame)
 _mouse = {"pos": (0, 0), "buttons": (False, False, False)}
 
@@ -560,9 +562,40 @@ def _first_error(tasks):
 
 
 def _on_done(_task):
+    global _exit_sent
+    if _stopping or _exit_sent:
+        return  # the tasks end because the user stopped the program: `stopped` reports that, not `exit`
     if all(t.done() for t in _tasks):
+        _exit_sent = True
         exc = _first_error(_tasks)
         _notify("exit", None if exc is None else format_exception(exc))
+
+
+def _schedule(coro, **kw):
+    """`asyncio.run()` inside a handler of an already running loop: schedule it and keep it in sight."""
+    del kw
+    task = asyncio.ensure_future(coro)
+    _tasks.append(task)
+    task.add_done_callback(_on_done)
+    return task
+
+
+_patched_run = None  # the `asyncio.run` the worker had before a program redirected it
+
+
+def _patch_asyncio_run() -> None:
+    """Redirect `asyncio.run` for the duration of one run only: outside it, the worker's own code keeps the real one."""
+    global _patched_run
+    if _patched_run is None:
+        _patched_run = asyncio.run
+        asyncio.run = _schedule
+
+
+def _unpatch_asyncio_run() -> None:
+    global _patched_run
+    if _patched_run is not None:
+        asyncio.run = _patched_run
+        _patched_run = None
 
 
 async def run(entry, scenario=False):
@@ -571,10 +604,11 @@ async def run(entry, scenario=False):
     With `scenario=True` a ScenarioHost is installed first: the world starts paused and answers `rpc("scenario:…")`
     commands (act, run, place, inspect, …), see miniworlds.tools.scenario_host.
     """
-    global _tasks, _audio_notice_sent, _host, _frame_presented
+    global _tasks, _audio_notice_sent, _host, _frame_presented, _exit_sent
     _frame_presented = False
     _tasks = []
     _host = None
+    _exit_sent = False
     _audio_notice_sent = False  # one hint per run
     reset_audio()
     _purge_modules()
@@ -591,25 +625,35 @@ async def run(entry, scenario=False):
         ready = asyncio.get_running_loop().create_future()
         host = ScenarioHost(on_ready=lambda h: ready.done() or ready.set_result(True))
         runtime_host.install(host)
-    # Scripts that call asyncio.run() inside the already running loop would crash; schedule instead.
-    asyncio.run = lambda coro, **kw: asyncio.ensure_future(coro)
-    os.chdir(ROOT)
-    if ROOT not in sys.path:
-        sys.path.insert(0, ROOT)
+    # Scripts that call asyncio.run() inside the already running loop would crash; schedule instead and watch it,
+    # so that its end and its exceptions are seen like those of the tasks run_path started. Undone as soon as nothing
+    # of the program is left: stop() does it, and every end below that leaves no task behind.
+    _patch_asyncio_run()
+    # absolute path: tracebacks then say "/project/main.py", which the editor turns into a link
+    path = entry if entry.startswith("/") else f"{ROOT}/{entry}"
+    # A program that lives in a subfolder (an imported project often does) is run from there: its own modules are
+    # imported from its folder and picture paths ("images/hai.png") belong to it. ROOT stays in the path so that
+    # "from classes.X import X" keeps working, and the file walkers below keep using ROOT as their base.
+    workdir = os.path.dirname(path) or ROOT
+    os.chdir(workdir)
+    for folder in (ROOT, workdir):
+        if folder not in sys.path:
+            sys.path.insert(0, folder)
     namespace = {}
     try:
-        # absolute path: tracebacks then say "/project/main.py", which the editor turns into a link
-        namespace = runpy.run_path(entry if entry.startswith("/") else f"{ROOT}/{entry}", run_name="__main__")
+        namespace = runpy.run_path(path, run_name="__main__")
     except SystemExit:
         pass
     except BaseException as exc:  # noqa: BLE001 - the pupil's program may raise anything
         _release_host()
         _notify("exit", format_exception(exc))
+        _unpatch_asyncio_run()
         return
     _tasks = [t for t in asyncio.all_tasks() if t is not me and t not in before]
     if not _tasks:
         _release_host()
         _notify("exit", "Das Programm ruft world.run() nicht auf. / The program never calls world.run()." if scenario else None)
+        _unpatch_asyncio_run()
         return
     for task in _tasks:
         task.add_done_callback(_on_done)
@@ -619,6 +663,7 @@ async def run(entry, scenario=False):
         if ready not in done:
             # the main loop ended or failed before the world was ready; _on_done reports an error, otherwise say why
             if all(t.done() for t in _tasks):
+                _unpatch_asyncio_run()
                 return
             _release_host()
             _notify("exit", "Die Welt konnte nicht gestartet werden. / The world could not be started.")
@@ -676,6 +721,8 @@ def rpc(name, args_json="[]"):
     """Requests from the UI; always answers JSON {"ok": …, "value"|"error": …}."""
     try:
         args = json.loads(args_json)
+        if name == "ping":
+            return json.dumps({"ok": True, "value": True})
         if name == "keyboard":
             return json.dumps({"ok": True, "value": _keyboard_controls()})
         if name.startswith("scenario:"):
@@ -716,8 +763,9 @@ def rpc(name, args_json="[]"):
 
 async def stop():
     """Ask the world to quit, cancel what is left, reset engine state so the next run starts clean."""
-    global _tasks
+    global _tasks, _stopping
     me = asyncio.current_task()
+    _stopping = True
     try:
         from miniworlds.base.app import App
 
@@ -727,7 +775,8 @@ async def stop():
     except Exception:  # older engine versions have no get_running_app
         pass
     await asyncio.sleep(0)
-    pending = [t for t in _tasks if t is not me and not t.done()]
+    # not the list from the start of the run: a handler may have scheduled work since (asyncio.run is redirected)
+    pending = [t for t in asyncio.all_tasks() if t is not me and not t.done()]
     for task in pending:
         task.cancel()
     if pending:
@@ -751,6 +800,8 @@ async def stop():
     _release_host()
     _mouse["buttons"] = (False, False, False)
     _purge_modules()
+    _stopping = False
+    _unpatch_asyncio_run()
 
 
 def post_input(event_json):

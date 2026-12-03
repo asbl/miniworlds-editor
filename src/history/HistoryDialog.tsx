@@ -29,7 +29,12 @@ export function HistoryDialog({ snapshot, old, current, onRestoreFile, onRestore
   const [selected, setSelected] = useState<string | null>(firstChanged)
 
   useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+    // closing hands the focus back; an unmount without it would leave the focus on <body>
+    return () => {
+      if (dialog?.open) dialog.close()
+    }
   }, [])
 
   // What restoring the file would change: the project's text now (old side) becomes the snapshot's (new side).
@@ -38,9 +43,13 @@ export function HistoryDialog({ snapshot, old, current, onRestoreFile, onRestore
     return hunks(diffLines(current[selected] ?? '', old[selected] ?? ''))
   }, [selected, old, current])
   const differing = paths.filter((p) => status[p] !== 'same').length
+  const close = () => {
+    ref.current?.close() // returns the focus to the button that opened the dialog
+    onClose()
+  }
 
   return (
-    <dialog ref={ref} class="dialog history-dialog" aria-labelledby="history-title" onCancel={(e) => (e.preventDefault(), onClose())}>
+    <dialog ref={ref} class="dialog history-dialog" aria-labelledby="history-title" onCancel={(e) => (e.preventDefault(), close())}>
       <div class="dialog-body">
         <h2 id="history-title">
           {formatDay(snapshot.time, lang)}, {formatTime(snapshot.time, lang)} · {reasonLabel(snapshot)}
@@ -92,7 +101,7 @@ export function HistoryDialog({ snapshot, old, current, onRestoreFile, onRestore
           {onRestoreAll && <button type="button" class="primary" disabled={differing === 0} onClick={onRestoreAll}>
             {t('history.restoreAll')}
           </button>}
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={close}>
             {t('history.close')}
           </button>
         </div>

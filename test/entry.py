@@ -39,8 +39,10 @@ with sync_playwright() as p:
 
     # ---- a folder with several .py files and no main.py
     page.locator("input[webkitdirectory]").set_input_files(choice)
-    check("importing explains that main.py is missing", eventually(lambda: "keine main.py" in dialog_text(page), 20000), dialog_text(page))
-    page.locator("dialog[open]").get_by_role("button", name="OK").click()
+    check("importing already asks which Python file starts the project", eventually(lambda: "Startdatei wählen" in dialog_text(page), 20000), dialog_text(page))
+    check("the import offers both Python files", "start.py" in dialog_text(page) and "helfer.py" in dialog_text(page), dialog_text(page))
+    page.locator("dialog[open]").get_by_role("button", name="Abbrechen").click()
+    check("cancelling the choice keeps the imported project", eventually(lambda: "Auswahl" in page.inner_text(".topbar"), 10000))
 
     # ---- cancel: nothing runs
     page.click(".toolbar .run")
@@ -87,8 +89,7 @@ with sync_playwright() as p:
 
     # ---- a single .py file: no question at all
     page.locator("input[webkitdirectory]").set_input_files(single)
-    check("importing explains again", eventually(lambda: "keine main.py" in dialog_text(page), 20000), dialog_text(page))
-    page.locator("dialog[open]").get_by_role("button", name="OK").click()
+    check("import selects the only Python file", eventually(lambda: "Einzel" in page.inner_text(".topbar") and page.locator("dialog[open]").count() == 0, 20000), page.inner_text(".topbar"))
     page.click(".toolbar .run")
     check("a single Python file starts without asking", eventually(lambda: "aus allein.py" in console(page), 60000) and page.locator("dialog[open]").count() == 0, console(page)[-200:])
 

@@ -367,13 +367,13 @@ export class EditorHost implements Surface {
   }
 
   /** Pupil-facing insertion: outside a class, let an event handler attach to a named instance. */
-  async insertBlockWithPrompt(block: Block): Promise<void> {
+  async insertBlockWithPrompt(block: Block, heading = t('blocks.button')): Promise<void> {
     if (this.insertBlock(block)) return
-    if (block.kind === 'statement') return infoDialog(t('blocks.button'), t('blocks.noSelf'))
+    if (block.kind === 'statement') return infoDialog(heading, t('blocks.noSelf'))
     const before = this.view.state.doc.toString()
     const file = this.current
     const targets = objectTargets(before, this.objectKind)
-    if (!targets.length) return infoDialog(t('blocks.button'), t('blocks.noTarget'))
+    if (!targets.length) return infoDialog(heading, t('blocks.noTarget'))
     const label = (target: (typeof targets)[number]) =>
       `${target.name} (${target.typeName})${target.scope ? ` · ${target.scope}` : ''}`
     // Keep plain names as values for the common case; only ambiguous names need the line-qualified id.
@@ -381,7 +381,7 @@ export class EditorHost implements Surface {
     for (const target of targets) counts.set(target.name, (counts.get(target.name) ?? 0) + 1)
     const valueOf = (target: (typeof targets)[number]) => (counts.get(target.name) === 1 ? target.name : target.id)
     const choice = await openDialog({
-      title: t('blocks.button'),
+      title: heading,
       message: t('blocks.register'),
       fields: [{ kind: 'select', key: 'target', label: t('blocks.target'), initial: valueOf(targets[0]!),
         options: targets.map((target) => ({ value: valueOf(target), label: label(target) })) }],
@@ -390,9 +390,9 @@ export class EditorHost implements Surface {
     // Let the modal unmount before focusing the editor and selecting snippet fields.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     if (file !== this.current || before !== this.view.state.doc.toString()) {
-      return infoDialog(t('blocks.button'), t('blocks.changed'))
+      return infoDialog(heading, t('blocks.changed'))
     }
-    if (!this.insertBlock(block, String(choice.target))) return void infoDialog(t('blocks.button'), t('blocks.changed'))
+    if (!this.insertBlock(block, String(choice.target))) return void infoDialog(heading, t('blocks.changed'))
   }
 
   /** Insert text at the cursor (or replace the selection) of the file shown. */

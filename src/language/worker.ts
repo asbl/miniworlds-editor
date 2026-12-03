@@ -11,7 +11,7 @@ interface Pyodide {
   runPython(code: string): unknown
   runPythonAsync(code: string): Promise<unknown>
   loadPackage(names: string[]): Promise<unknown>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // Pyodide-Proxy einer Python-Seite: den Typ bestimmt Python, `any` ist hier ehrlich
   pyimport(name: string): any
 }
 interface RuffWorkspace {
@@ -22,7 +22,7 @@ interface RuffWorkspace {
 const post = (message: FromLanguage) => (self as unknown as Worker).postMessage(message)
 const scope = self as unknown as { onmessage: ((e: MessageEvent<ToLanguage>) => void) | null }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// Pyodide-Proxy einer Python-Seite: den Typ bestimmt Python, `any` ist hier ehrlich
 let assist: any = null
 let ruff: RuffWorkspace | null = null
 let queue: Promise<unknown> = Promise.resolve()

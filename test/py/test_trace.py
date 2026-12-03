@@ -12,6 +12,16 @@ sys.modules["mw_trace"] = trace
 spec.loader.exec_module(trace)
 
 
+@pytest.fixture(autouse=True)
+def fresh_engine():
+    """One world per process: without this, actors of a later test land in the world of an earlier one."""
+    from miniworlds.base.app import App
+
+    App.reset()
+    yield
+    App.reset()
+
+
 def build(tmp_path, with_keys=True):
     source = textwrap.dedent('''
         import miniworlds as mw
@@ -70,3 +80,20 @@ def test_off_means_no_traffic(tmp_path):
     trace.flush()
     trace.enable(True)
     assert sent == []
+
+
+def test_a_failing_bridge_does_not_reach_the_program(tmp_path):
+    def broken(kind, payload):
+        raise RuntimeError("the page is gone")
+
+    trace.install(broken, str(tmp_path))
+    world = build(tmp_path)
+    world.event_manager.act_all()  # the report fails on its way out; nothing of it reaches the pupil's program
+    world.event_manager.handler.handle_event("key_down_w", None)
+    trace.flush()
+
+    sent = []
+    trace.install(lambda kind, payload: sent.append(payload), str(tmp_path))
+    world.event_manager.act_all()
+    trace.flush()
+    assert sent, "the trace stays usable after a failed report"

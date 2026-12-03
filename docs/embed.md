@@ -30,7 +30,7 @@ Jede Nachricht ist ein Objekt mit `app: 'miniworlds-editor'` und `type`. Ein opt
 
 | `type` | Felder | Wirkung |
 |---|---|---|
-| `load` | `files`, `lang?` (`'de'`/`'en'`), `mode?` (`'program'`/`'miniworlds'`) | Ersetzt das ganze Projekt. `files` ist `{ Pfad: Inhalt }`; Textdateien als String, Binärdateien (Bilder) als `{ base64: '…' }`. Dateien, die nicht mitgeschickt werden, verschwinden. |
+| `load` | `files`, `lang?` (`'de'`/`'en'`), `mode?` (`'program'`/`'miniworlds'`), `readOnly?` | Ersetzt das ganze Projekt. `files` ist `{ Pfad: Inhalt }`; Textdateien als String, Binärdateien (Bilder) als `{ base64: '…' }`. Dateien, die nicht mitgeschickt werden, verschwinden. |
 | `get-files` | – | Antwortet mit `files`; ungespeicherte Eingaben werden vorher übernommen. |
 
 `load` ist alles oder nichts: Wird eine Datei abgelehnt (Pfad, Größe, ungültiges Base64), bleibt das bisherige Projekt unverändert. Nachrichten werden nacheinander abgearbeitet.
@@ -39,7 +39,7 @@ Jede Nachricht ist ein Objekt mit `app: 'miniworlds-editor'` und `type`. Ein opt
 
 | `type` | Felder | Bedeutung |
 |---|---|---|
-| `ready` | – | Der Editor hört zu (kommt einmal beim Start). Erst danach `load` senden. |
+| `ready` | `apiVersion`, `capabilities` | Der Editor hört zu (kommt einmal beim Start). Erst danach `load` senden. Meldet `apiVersion: 1` und `capabilities: ["read-only-preview"]`, damit die Seite einen zu alten Editor abweisen kann. |
 | `loaded` | `id?` | `load` wurde angewendet. |
 | `files` | `id?`, `files` | Alle Projektdateien (Antwort auf `get-files`). |
 | `submit` | `files` | Die Person hat „Abgeben“ gedrückt (der Knopf erscheint nur mit `?embed=1&submit=1`). Enthält alle Projektdateien wie `files`; ungespeicherte Eingaben sind vorher übernommen. Die Seite speichert sie, z. B. als Moodle-Abgabe. |
@@ -77,13 +77,13 @@ Derselbe Link öffnet das schon angelegte Projekt wieder, statt eine Kopie zu ma
 
 ## Nicht enthalten (Stand jetzt)
 
-Lauf starten/stoppen von außen, Laufergebnis und Konsole als Nachricht, schreibgeschützte Dateien, Aufgabenvorlagen aus der Seite (außer per `load`). Sie lassen sich in
+Lauf starten/stoppen von außen, Laufergebnis und Konsole als Nachricht, Aufgabenvorlagen aus der Seite (außer per `load`). Sie lassen sich in
 `src/embed/` ergänzen; Protokoll und Prüfung liegen in `protocol.ts`.
 
 
-For authenticated snapshot previews, the backend loads this same editor with `?embed=1`.
-A `load` message may set `readOnly: true`; edits and all filesystem mutation paths are then
-blocked while running and export remain available. A subsequent editable load may set it to
-`false`. `ready` includes `apiVersion: 1` and `capabilities: ["read-only-preview"]`, allowing the
-host to refuse older editors before sending protected files. Only allowlisted parent origins
-may load a snapshot; no backend credentials belong in the message.
+## Schreibgeschützte Vorschau
+
+Ein `load` darf `readOnly: true` setzen: Bearbeiten und jeder Weg, der Dateien ändert, sind dann gesperrt,
+während Ausführen und Export weiter funktionieren. Ein späteres `load` mit `readOnly: false` hebt das wieder
+auf. Für die gespeicherte Rückschau lädt das Backend denselben Editor mit `?embed=1`; laden dürfen nur die in
+`config.json` freigegebenen Eltern-Origins, und Backend-Zugangsdaten gehören nicht in die Nachricht.

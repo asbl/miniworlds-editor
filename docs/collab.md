@@ -6,7 +6,10 @@ Mehrere Personen bearbeiten **dasselbe Projekt live**: jede sieht den Code, die 
 
 - Menüpunkt **👥 Multiplayer** in der oberen Leiste → *Multiplayer starten* → Einladungslink weitergeben; der QR-Code lässt sich über *QR-Code anzeigen* aufklappen.
 - Wer den Link öffnet, wird nach einem Namen gefragt. Beim ersten Beitritt entsteht das Projekt „Multiplayer abcd-efgh“ auf dem eigenen Gerät. Bei späteren Beitritten wird die vorhandene Kopie samt Verlauf wiederverwendet, auch wenn sie noch den früheren Namen „Gemeinsam arbeiten abcd-efgh“ oder „Work together abcd-efgh“ trägt. Andere Projekte bleiben unberührt.
-- Der Raum merkt sich das Projekt: nach einem Neuladen verbindet es sich selbst wieder.
+- Der Raum merkt sich das Projekt für die laufende Browser-Sitzung: nach einem Neuladen verbindet es sich selbst
+  wieder. Nach dem Schließen des Browsers nicht mehr — die Einladung enthält den Schreibschlüssel und das
+  Raumgeheimnis und bleibt deshalb nicht auf dem Gerät (geteilter Schulrechner). Wer weiterarbeiten will, öffnet
+  den Link erneut oder tritt mit dem Kurzcode bei; „Gemeinsam arbeiten beenden“ löscht die gemerkte Einladung sofort.
 - *Multiplayer verlassen* trennt nur die Verbindung; das Projekt bleibt als Kopie auf dem Gerät.
 - Der Verlauf bleibt pro Gerät.
 
@@ -61,7 +64,7 @@ Im Dialog erzeugt „Kurzcode erzeugen“ einen Code wie `kobi-latu-42`, den man
 
 ## Gemeinsame Ausgabe
 
-Was das Programm einer Person ausgibt (Text, Fehler, Eingaben), sehen die anderen im Konsolenfeld: ein Reiter pro Person („Meine Ausgabe“ | Anna ●). Der Reiter wechselt von selbst auf die Person, deren Ansicht man folgt oder die gerade allein bearbeitet. Es wird nichts ausgeführt, nur gelesen; die Fehlerverweise springen in den (gemeinsamen) Code. Begrenzt auf 100 000 Zeichen pro Lauf, in Paketen alle 250 ms, damit ein endloses `print` den Raum nicht überschwemmt. Die Welt (die Zeichenfläche) wird nicht übertragen; jede Person startet sie auf dem eigenen Gerät. Wer nur zusieht, sendet nichts.
+Was das Programm einer Person ausgibt (Text, Fehler, Eingaben), sehen die anderen im Konsolenfeld: ein Reiter pro Person („Meine Ausgabe“ | Anna ●). Der Reiter wechselt von selbst auf die Person, deren Ansicht man folgt oder die gerade allein bearbeitet. Es wird nichts ausgeführt, nur gelesen; die Fehlerverweise springen in den (gemeinsamen) Code. Begrenzt auf 100 000 Zeichen pro Lauf, in Paketen alle 250 ms, damit ein endloses `print` den Raum nicht überschwemmt. Die Welt (die Zeichenfläche) wird nicht übertragen; jede Person startet sie auf dem eigenen Gerät. Wer nur zusieht, bearbeitet nichts: Code, Dateien und Schnappschüsse nimmt der Relay nur mit Schreibrecht an. Cursor und Konsolenzeilen schickt eine Nur-Lese-Verbindung dagegen weiter (verschlüsselt, für den Relay nicht von einer schreibenden zu unterscheiden); sie erscheinen unter dem eigenen Namen.
 
 ## Verlauf
 

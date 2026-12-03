@@ -13,9 +13,9 @@ describe('i18n', () => {
     for (const key of Object.keys(de) as (keyof typeof de)[]) expect(names(en[key]), key).toEqual(names(de[key]))
   })
   it('fills placeholders and falls back to the key', () => {
-    expect(t('project.importDone', { count: 3 }, 'de')).toBe('3 Dateien importiert.')
-    expect(t('project.importDone', { count: 3 }, 'en')).toBe('3 files imported.')
-    expect(t('project.importDone', {}, 'en')).toBe('{count} files imported.')
+    expect(t('project.check.imported', { count: 3 }, 'de')).toBe('3 Dateien importiert.')
+    expect(t('project.check.imported', { count: 3 }, 'en')).toBe('3 files imported.')
+    expect(t('project.check.imported', {}, 'en')).toBe('{count} files imported.')
   })
   it('detects the language: stored > browser > German', () => {
     expect(detectLang('en', ['de-DE'])).toBe('en')

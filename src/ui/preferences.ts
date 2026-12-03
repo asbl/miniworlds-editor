@@ -6,6 +6,8 @@ export interface Preferences {
   sidebar: 'classes' | 'files'
   /** Advanced tools are hidden unless explicitly enabled. */
   git?: boolean
+  /** On import: give the classes of the start file files of their own (opt-in). */
+  splitImport?: boolean
   appearance: 'system' | 'light' | 'dark'
   codeTheme: 'default' | 'solarized-light' | 'solarized-dark' | 'dracula'
 }
@@ -23,6 +25,7 @@ export function parsePreferences(text: string | null): Preferences {
       appearance: raw?.appearance === 'light' || raw?.appearance === 'dark' ? raw.appearance : 'system',
       codeTheme: raw?.codeTheme === 'solarized-light' || raw?.codeTheme === 'solarized-dark' || raw?.codeTheme === 'dracula' ? raw.codeTheme : 'default',
       ...(raw?.git === true ? { git: true } : {}),
+      ...(raw?.splitImport === true ? { splitImport: true } : {}),
     }
   } catch {
     return DEFAULT_PREFERENCES

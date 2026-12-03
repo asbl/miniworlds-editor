@@ -39,7 +39,7 @@ export type ToWorker =
   | { type: 'run'; files: Record<string, ArrayBuffer>; entry: string; scenario: boolean }
   | { type: 'stop' }
   | { type: 'input'; event: InputEvent }
-  | { type: 'install'; requirement: string }
+  | { type: 'install'; id: number; requirement: string }
   /** The line for an `input()` request (`text` null: no more input, the program is ending). */
   | { type: 'input-reply'; id: string; text: string | null }
   /** Request/reply: scenario commands ("scenario:act") and static analysis ("model", "check"). */
@@ -66,7 +66,7 @@ export type FromWorker =
   /** The program ended by itself (world closed, script finished or crashed). `error` is the traceback if it crashed. */
   | ({ type: 'exit'; error: string | null } & FileChanges)
   | ({ type: 'stopped' } & FileChanges)
-  | { type: 'installed'; requirement: string; ok: boolean; error?: string }
+  | { type: 'installed'; id: number; requirement: string; ok: boolean; error?: string }
   /** The program waits in `input()`. `via`: where the answer must go (to the worker, or to the Service Worker that holds a blocking request). */
   | { type: 'input-request'; id: string; prompt: string; via: 'worker' | 'service-worker' }
   | ({ type: 'trace' } & TraceBatch)

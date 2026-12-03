@@ -29,10 +29,15 @@ interface Args {
 export function useRenameClass({ fs, session, kind, runner, classModel, metaApi, historyApi, refresh, onRenamed }: Args) {
   return async function renameClassDialog(info: ModelClass) {
     if (kind !== 'project') return void (await infoDialog(t('class.title'), t('class.onlyInProject')))
-    // what is in the files now (including what was just typed), to see whether the new name is already used for something else
-    await session?.saveAll()
-    const texts: Record<string, string> = {}
-    for (const entry of await fs.list()) if (entry.kind === 'file' && entry.path.endsWith('.py')) texts[entry.path] = await fs.read(entry.path)
+    // what is in the files (including what was just typed): first to see whether the new name is already used for
+    // something else, and again after the dialog, because another tab may have written to the project meanwhile
+    const readTexts = async () => {
+      await session?.saveAll()
+      const texts: Record<string, string> = {}
+      for (const entry of await fs.list()) if (entry.kind === 'file' && entry.path.endsWith('.py')) texts[entry.path] = await fs.read(entry.path)
+      return texts
+    }
+    const texts = await readTexts()
     const taken = async (name: string) => (classModel.model?.classes.some((c) => c.name === name) ?? false) || (await fs.exists(classPath(name)))
     const values = await openDialog({
       title: t('class.renameTitle', { name: info.name }),
@@ -55,7 +60,7 @@ export function useRenameClass({ fs, session, kind, runner, classModel, metaApi,
     if (!values || name === info.name) return
     try {
       await historyApi.record('before-rename')
-      const result = renameClass(texts, info.name, name)
+      const result = renameClass(await readTexts(), info.name, name)
       for (const [path, text] of Object.entries(result.texts)) await (session ? session.writeText(path, text) : fs.write(path, text))
       if (result.move) {
         await renamePath(fs, result.move.from, result.move.to)

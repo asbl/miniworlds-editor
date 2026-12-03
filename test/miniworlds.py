@@ -149,11 +149,14 @@ with sync_playwright() as p:
 
     # --- drag an actor
     page.mouse.move(*at(page, 300, 80))
+    still = page.locator(".world-canvas").bounding_box()
     page.mouse.down()
     page.mouse.move(*at(page, 250, 100), steps=5)
     page.mouse.move(*at(page, 120, 220), steps=5)
     page.mouse.up()
+    page.wait_for_selector(".inspector", timeout=5000)  # the selection is applied: measure the settled layout
     page.wait_for_timeout(600)
+    check("selecting an actor does not move the world", page.locator(".world-canvas").bounding_box() == still, f"{still} -> {page.locator('.world-canvas').bounding_box()}")
     code = world_code(page)
     check("dragged actor moved (+-1px)", re.search(r"\(\((119|120), (219|220)\)\)", code) is not None, code)
     check("export names the actors", "figur_1 = Figur((200, 150))" in code, code)

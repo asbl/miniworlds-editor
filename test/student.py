@@ -74,7 +74,12 @@ with sync_playwright() as p:
     # --- 3. the inspector follows a selected actor, also while it runs
     check("nothing selected: no inspector", page.locator(".inspector").count() == 0)
     page.mouse.click(*world_point(page, 200, 150))
-    check("clicking an actor opens the inspector", eventually(lambda: page.locator(".inspector").count() == 1 and "Figur" in page.locator(".inspector").inner_text(), 5000))
+    opened = eventually(lambda: page.locator(".inspector").count() == 1 and "Figur" in page.locator(".inspector").inner_text(), 5000)
+    # failed once without a known reason: say where the click went and what the world looked like
+    check("clicking an actor opens the inspector", opened, "" if opened else str(page.evaluate(
+        """([x, y]) => ({ hit: document.elementFromPoint(x, y)?.outerHTML.slice(0, 120), info: document.querySelector('.world-status')?.innerText,
+        selected: document.querySelectorAll('.selection-box').length, canvas: JSON.stringify(document.querySelector('.world-canvas')?.getBoundingClientRect()) })""",
+        world_point(page, 200, 150))))
     check("the actor's own attribute is listed", eventually(lambda: re.search(r"zaehler\s*3", page.locator(".inspector").inner_text()) is not None, 5000), page.locator(".inspector").inner_text())
 
     def inspector_y():

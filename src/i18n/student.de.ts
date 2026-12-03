@@ -40,6 +40,7 @@ export const studentDe = {
   'explain.syntax.return': '„return“ gehört in eine Methode (def …), nicht außerhalb.',
   'explain.syntax.char': 'Ein Zeichen passt hier nicht, z. B. ein falsches Anführungszeichen („ “ statt " ") oder ein Buchstabe in einer Zahl.',
   'explain.syntax.other': 'Python versteht diese Zeile nicht. Oft fehlt etwas Kleines: Doppelpunkt, Klammer, Anführungszeichen. Schau auch in die Zeile davor.',
+  'explain.encoding': 'Diese Datei ist nicht als UTF-8 gespeichert (alte Windows-Kodierung), deshalb kann Python sie nicht lesen. Im Projektmenü unter „Projekt prüfen“ lassen sich die Umlaute umspeichern.',
 
   // ---- guide lines and inspector ----
   'world.view': 'Ansicht',
@@ -49,6 +50,7 @@ export const studentDe = {
   'inspector.title': 'Eigenschaften von {cls}',
   'inspector.direction': 'Richtung',
   'inspector.close': 'Auswahl aufheben',
+  'inspector.none': 'Klicke eine Figur an, um ihre Werte zu sehen.',
   'inspector.fields': 'Eigene Attribute',
 
   // ---- code blocks ----

@@ -28,6 +28,30 @@ def eventually(fn, timeout=60000, step=200):
     return False
 
 
+# Fail the next OPFS write whose text contains the marker (history writes and other files are left alone).
+FAIL_WRITE = """
+(() => {
+  const proto = typeof FileSystemWritableFileStream !== 'undefined' && FileSystemWritableFileStream.prototype
+  if (!proto) return
+  const original = proto.write
+  window.__failOnText = null
+  window.__failPersistently = false
+  proto.write = function (...args) {
+    const chunk = args[0]
+    let text = ''
+    if (typeof chunk === 'string') text = chunk
+    else if (chunk instanceof Uint8Array) text = new TextDecoder().decode(chunk)
+    else if (chunk instanceof ArrayBuffer) text = new TextDecoder().decode(new Uint8Array(chunk))
+    if (window.__failOnText && text.includes(window.__failOnText)) {
+      if (!window.__failPersistently) window.__failOnText = null
+      return Promise.reject(new DOMException('simulated quota', 'QuotaExceededError'))
+    }
+    return original.apply(this, args)
+  }
+})()
+"""
+
+
 def copy_dist():
     """A private copy of dist/ that a test may change (config.json, sw.js, Pyodide files)."""
     target = tempfile.mkdtemp(prefix="mw-editor-dist-")

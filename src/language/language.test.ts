@@ -118,6 +118,17 @@ describe('LanguageService', () => {
     expect(workers).toHaveLength(1)
   })
 
+  it('keeps the worker when the newest engine turned out to be the version now asked for', async () => {
+    const { service, workers } = setup()
+    const first = service.ensure(null)
+    workers[0]?.emit({ type: 'ready', hints: true, ruff: true, python: true, version: '4.4.0.16' })
+    await first
+    // the world reports 4.4.0.16, the project asks for exactly that: no second Pyodide download
+    expect(await service.ensure('4.4.0.16')).toBe(true)
+    expect(workers).toHaveLength(1)
+    expect(workers[0]?.terminated).toBe(false)
+  })
+
   it('keeps ruff when only the Python part is missing and boots again on retry', async () => {
     const { service, workers } = setup()
     const first = service.ensure('4.4.0.16')

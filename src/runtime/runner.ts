@@ -1,7 +1,7 @@
 import { getLang, t } from '../i18n'
 import { explainError } from './explain'
 import type { AudioMessage, AudioSink } from './audio'
-import { STOP_TIMEOUT_MS } from './config'
+import { BOOT_TIMEOUT_MS, HEARTBEAT_MS, INSTALL_TIMEOUT_MS, RPC_TIMEOUT_MS, STOP_TIMEOUT_MS } from './config'
 import type { BootStep, FileChanges, FromWorker, InputEvent, RpcReply, ToWorker, TraceBatch } from './protocol'
 
 export type Phase = 'idle' | 'booting' | 'ready' | 'running' | 'stopping'
@@ -18,6 +18,8 @@ export interface WorkerLike {
   terminate(): void
   onmessage: ((event: { data: FromWorker }) => void) | null
   onerror: ((event: { message?: string }) => void) | null
+  /** Structured-clone failures in a reply; a real Worker has this, fakes may not. */
+  onmessageerror?: ((event: { message?: string }) => void) | null
 }
 
 export interface CanvasLike {
@@ -96,11 +98,17 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
   private bootedKey: string | null = null
   private boot: { key: string; promise: Promise<void>; waiter: Waiter<void> } | null = null
   private runWaiter: Waiter<RunResult> | null = null
+  private runBusy = false
+  private runQueue: Array<() => void> = []
   private stopWaiter: Waiter<FileChanges> | null = null
-  private rpcWaiters = new Map<number, (reply: RpcReply) => void>()
+  private rpcWaiters = new Map<number, { resolve: (reply: RpcReply) => void; timer: ReturnType<typeof setTimeout> }>()
   private snapshotWaiters = new Map<number, (png: ArrayBuffer | null) => void>()
   private nextRpc = 1
-  private installWaiters = new Map<string, Waiter<{ ok: boolean; error?: string }>>()
+  private installWaiters = new Map<number, Waiter<{ ok: boolean; error?: string }>>()
+  private installTimers = new Map<number, ReturnType<typeof setTimeout>>()
+  private nextInstall = 1
+  private bootTimer: ReturnType<typeof setTimeout> | null = null
+  private heartbeat: ReturnType<typeof setInterval> | null = null
   private stopTimer: ReturnType<typeof setTimeout> | null = null
   private listeners = new Set<() => void>()
   private traceListeners = new Set<(batch: TraceBatch) => void>()
@@ -157,16 +165,35 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     this.worker = worker
     worker.onmessage = ({ data }) => this.onMessage(worker, data)
     worker.onerror = (event) => this.onCrash(worker, event.message ?? 'worker error')
+    worker.onmessageerror = () => this.onCrash(worker, t('run.workerMessageError'))
     let waiter!: Waiter<void>
     const promise = new Promise<void>((resolve, reject) => (waiter = { resolve, reject }))
     promise.catch(() => {}) // callers handle it; avoid an unhandled rejection if nobody awaits
     this.boot = { key, promise, waiter }
     this.set({ phase: 'booting', presented: false, failed: false, bootStep: null, version: null, canvasGeneration: this.state.canvasGeneration + 1, canvasSize: { width: 400, height: 300 } })
+    this.bootTimer = setTimeout(() => {
+      if (this.boot?.key !== key) return
+      this.log('stderr', t('run.bootTimeout'))
+      this.discardWorker(t('run.bootTimeout'))
+    }, BOOT_TIMEOUT_MS)
+    this.startHeartbeat(worker)
     worker.postMessage(
       { type: 'boot', canvas: offscreen, pyodideBase: this.env.pyodideBase, miniworlds: config.miniworlds, miniworldsIndex: this.env.miniworldsIndex ?? null, packages: config.packages, inputBase: this.env.inputBase ?? null, audio: this.env.audio !== undefined },
       [offscreen],
     )
     return promise
+  }
+
+  /** A worker that dies silently (OOM, terminated by the browser) would otherwise leave the UI in "ready" forever. */
+  private startHeartbeat(worker: WorkerLike): void {
+    if (this.heartbeat !== null) clearInterval(this.heartbeat)
+    this.heartbeat = setInterval(() => {
+      // an install or another request may legitimately keep the worker busy for a while
+      if (this.worker !== worker || this.state.phase !== 'ready' || this.rpcWaiters.size > 0 || this.installWaiters.size > 0) return
+      void this.rpc('ping').then((reply) => {
+        if (this.worker === worker && !reply.ok) this.onCrash(worker, t('run.workerSilent'))
+      })
+    }, HEARTBEAT_MS)
   }
 
   /** Terminates the worker and fails everything that waits for it. */
@@ -175,11 +202,16 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     if (!worker) return
     worker.onmessage = null
     worker.onerror = null
+    worker.onmessageerror = null
     worker.terminate()
     this.worker = null
     this.bootedKey = null
     if (this.stopTimer) clearTimeout(this.stopTimer)
     this.stopTimer = null
+    if (this.bootTimer) clearTimeout(this.bootTimer)
+    this.bootTimer = null
+    if (this.heartbeat !== null) clearInterval(this.heartbeat)
+    this.heartbeat = null
     const error = new Error(reason)
     this.boot?.waiter.reject(error)
     this.boot = null
@@ -187,9 +219,17 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     this.runWaiter = null
     this.stopWaiter?.resolve(NO_CHANGES)
     this.stopWaiter = null
-    for (const waiter of this.installWaiters.values()) waiter.resolve({ ok: false, error: reason })
+    for (const [id, waiter] of this.installWaiters) {
+      const timer = this.installTimers.get(id)
+      if (timer !== undefined) clearTimeout(timer)
+      waiter.resolve({ ok: false, error: reason })
+    }
     this.installWaiters.clear()
-    for (const resolve of this.rpcWaiters.values()) resolve({ ok: false, error: reason })
+    this.installTimers.clear()
+    for (const { resolve, timer } of this.rpcWaiters.values()) {
+      clearTimeout(timer)
+      resolve({ ok: false, error: reason })
+    }
     this.rpcWaiters.clear()
     for (const resolve of this.snapshotWaiters.values()) resolve(null)
     this.snapshotWaiters.clear()
@@ -211,6 +251,8 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
         this.set({ bootStep: message.step })
         break
       case 'ready':
+        if (this.bootTimer) clearTimeout(this.bootTimer)
+        this.bootTimer = null
         this.bootedKey = this.boot?.key ?? null
         this.boot?.waiter.resolve()
         this.boot = null
@@ -255,6 +297,12 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
         break
       case 'exit': {
         const { error, changed, deleted } = message
+        // Stopping cancels the program's tasks, whose end arrives as `exit` before the worker's `stopped`.
+        // That is not a finished run: `stopped` carries the result and the files, so only report a real error.
+        if (this.state.phase === 'stopping') {
+          if (error) this.log('stderr', error)
+          break
+        }
         if (error) {
           this.log('stderr', error)
           const hint = explainError(error, getLang())
@@ -282,9 +330,10 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
         this.set({ scenarioReady: true })
         break
       case 'rpc-result': {
-        const resolve = this.rpcWaiters.get(message.id)
+        const entry = this.rpcWaiters.get(message.id)
+        if (entry) clearTimeout(entry.timer)
         this.rpcWaiters.delete(message.id)
-        resolve?.(message.reply)
+        entry?.resolve(message.reply)
         break
       }
       case 'snapshot-result': {
@@ -293,20 +342,43 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
         break
       }
       case 'installed': {
-        const waiter = this.installWaiters.get(message.requirement)
-        this.installWaiters.delete(message.requirement)
+        const waiter = this.installWaiters.get(message.id)
+        const timer = this.installTimers.get(message.id)
+        if (timer !== undefined) clearTimeout(timer)
+        this.installTimers.delete(message.id)
+        this.installWaiters.delete(message.id)
         waiter?.resolve({ ok: message.ok, error: message.error })
         break
       }
     }
   }
 
-  /** Runs `entry` with the given project files. Resolves when the program ends (or is stopped). */
+  /**
+   * Runs `entry` with the given project files. Resolves when the program ends (or is stopped).
+   * One program at a time: a running one is stopped first. Only the starts take turns, so that two calls made together
+   * cannot share a waiter: the second one waits until the first has started, then stops it like any running program.
+   */
   async run(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean } = {}): Promise<RunResult> {
+    if (this.runBusy) await new Promise<void>((resolve) => this.runQueue.push(resolve))
+    this.runBusy = true
+    let started: { result: Promise<RunResult> }
+    try {
+      started = await this.startRun(files, entry, config, options)
+    } finally {
+      // hand the turn to a waiting start (it keeps the flag) or hand it back
+      const next = this.runQueue.shift()
+      if (next) next()
+      else this.runBusy = false
+    }
+    return started.result
+  }
+
+  /** Stops what is running, boots if needed and asks the worker to run. The result is wrapped so that it is not awaited here. */
+  private async startRun(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean }): Promise<{ result: Promise<RunResult> }> {
     if (this.state.phase === 'running' || this.state.phase === 'stopping') await this.stop()
     await this.ensureBooted(config)
     const worker = this.worker
-    if (!worker) return { ...NO_CHANGES, error: null, stopped: true }
+    if (!worker) return { result: Promise.resolve({ ...NO_CHANGES, error: null, stopped: true }) }
     const buffers: Record<string, ArrayBuffer> = {}
     const transfer: ArrayBuffer[] = []
     for (const [path, bytes] of Object.entries(files)) {
@@ -318,7 +390,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     this.set({ phase: 'running', presented: false, failed: false, mode: options.scenario ? 'scenario' : 'program', scenarioReady: false })
     this.log('system', t('run.started'))
     worker.postMessage({ type: 'run', files: buffers, entry, scenario: options.scenario ?? false }, transfer)
-    return result
+    return { result }
   }
 
   /** Asks the program to stop; if the worker does not answer in time (endless loop), it is terminated. */
@@ -356,13 +428,22 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     }
     const worker = this.worker
     if (!worker) return { ok: false, error: t('run.cancelled') }
-    const done = new Promise<{ ok: boolean; error?: string }>((resolve, reject) => this.installWaiters.set(requirement, { resolve, reject }))
-    worker.postMessage({ type: 'install', requirement })
-    const result = await done
-    if (result.ok && this.worker === worker) {
-      this.bootedKey = configKey({ ...config, packages: [...config.packages, requirement] })
+    // per request, not per requirement: a second install of the same package must not take over the first one's waiter
+    const id = this.nextInstall++
+    const done = new Promise<{ ok: boolean; error?: string }>((resolve, reject) => this.installWaiters.set(id, { resolve, reject }))
+    const timer = setTimeout(() => this.discardWorker(t('run.installTimeout')), INSTALL_TIMEOUT_MS)
+    this.installTimers.set(id, timer)
+    worker.postMessage({ type: 'install', id, requirement })
+    try {
+      const result = await done
+      if (result.ok && this.worker === worker) {
+        this.bootedKey = configKey({ ...config, packages: [...config.packages, requirement] })
+      }
+      return result
+    } finally {
+      clearTimeout(timer)
+      this.installTimers.delete(id)
     }
-    return result
   }
 
   /**
@@ -374,7 +455,13 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     const worker = this.worker
     if (!worker || this.state.phase === 'booting') return { ok: false, error: t('run.state.idle') }
     const id = this.nextRpc++
-    const reply = new Promise<RpcReply>((resolve) => this.rpcWaiters.set(id, resolve))
+    const reply = new Promise<RpcReply>((resolve) => {
+      const timer = setTimeout(() => {
+        this.rpcWaiters.delete(id)
+        resolve({ ok: false, error: t('run.rpcTimeout') })
+      }, RPC_TIMEOUT_MS)
+      this.rpcWaiters.set(id, { resolve, timer })
+    })
     worker.postMessage({ type: 'rpc', id, name, args })
     return reply as Promise<RpcReply<T>>
   }
