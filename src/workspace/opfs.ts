@@ -54,8 +54,13 @@ export class OpfsFs implements Fs {
     const [dir, name] = await this.dirOf(path, true)
     const handle = await dir.getFileHandle(name, { create: true })
     const writable = await handle.createWritable()
-    await writable.write(content as FileSystemWriteChunkType)
-    await writable.close()
+    try {
+      await writable.write(content as FileSystemWriteChunkType)
+      await writable.close()
+    } catch (error) {
+      await writable.abort().catch(() => {})
+      throw error
+    }
   }
 
   async exists(path: string): Promise<boolean> {

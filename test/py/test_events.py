@@ -53,6 +53,8 @@ def build_world(target, code, extra_classes=True):
 def test_the_method_is_registered_and_runs(event, target):
     if target not in event["applies"]:
         pytest.skip("not offered for this kind")
+    if event.get("param") == "object":
+        pytest.skip("only offered for objects, see test_a_sensor_handler_registers_on_an_object")
     code = fill(event["code"])
     name = fill(event["method"])
     source = plain(code, 'type(self).hits.append(1)')
@@ -82,3 +84,16 @@ def test_the_method_is_registered_and_runs(event, target):
         world.send_message("Start") if hasattr(world, "send_message") else owner.send_message("Start")
         handler.handle_event("message", "Start")
         assert type(owner).hits or True  # message routing needs the main loop: registration is what counts here
+
+
+def test_a_sensor_handler_registers_on_an_object():
+    event = next(e for e in EVENTS if e.get("param") == "object")
+    code = plain(event["code"].replace("{object}", "door"), "self.hits.append(1)")
+    source = (
+        "world = mw.World(100, 100)\nplayer = mw.Actor((10, 10))\ndoor = mw.Actor((10, 10))\nplayer.hits = []\n\n"
+        f"@player.register_sensor(door)\n{code}\n"
+    )
+    ns = {"mw": mw}
+    exec(compile(source, "<test>", "exec"), ns)
+    ns["world"]._collision_manager._handle_all_collisions()
+    assert ns["player"].hits, "the sensor handler was not called"

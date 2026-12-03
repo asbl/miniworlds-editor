@@ -18,9 +18,13 @@ if (!existsSync(join(dist, 'index.html'))) {
 } else {
   let server = null
 
-  /** Links to other sites belong in the browser; same-origin popups keep "world in its own window" working. */
+  /**
+   * Links to other sites belong in the browser; the editor's own popups stay in the app: "world in its own window"
+   * opens `about:blank` first and writes the canvas into it, which has the origin `null` — allow it before the check.
+   */
   const wire = (window) => {
     window.webContents.setWindowOpenHandler(({ url }) => {
+      if (url === 'about:blank') return { action: 'allow' }
       try {
         if (new URL(url).origin === server?.origin) return { action: 'allow' }
       } catch { /* malformed address: treat it as external */ }

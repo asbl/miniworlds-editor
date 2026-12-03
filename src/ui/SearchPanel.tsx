@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { t, useLang } from '../i18n'
+import type { SnapshotReason } from '../history/history'
 import { BadPatternError, replaceInProject, searchProject, type Hit, type ProjectSearchResult, type SearchOptions } from '../project/search'
 import { confirmDialog } from './dialogs'
 import type { Session } from './session'
 
 const LIMIT = 500
 
-export function SearchPanel({ session, focusSignal, onChanged }: { session: Session; focusSignal: number; onChanged: () => void }) {
+export function SearchPanel({ session, focusSignal, onChanged, record }: {
+  session: Session
+  focusSignal: number
+  onChanged: () => void
+  /** Saves the state before it changes; replacing in the whole project cannot be undone in the editor. */
+  record?: (reason: SnapshotReason) => Promise<unknown>
+}) {
   useLang()
   const [options, setOptions] = useState<SearchOptions>({ query: '', caseSensitive: false, regex: false, wholeWord: false })
   const [replacement, setReplacement] = useState('')
@@ -52,11 +59,13 @@ export function SearchPanel({ session, focusSignal, onChanged }: { session: Sess
     if (!result || result.hits.length === 0) return
     const ok = await confirmDialog(
       t('search.replaceAll'),
-      t('search.hits', { hits: result.truncated ? `${LIMIT}+` : result.hits.length, files: result.files }) + ` → „${replacement}“`,
+      `${t('search.hits', { hits: result.truncated ? `${LIMIT}+` : result.hits.length, files: result.files })} → „${replacement}“\n\n${t('search.replaceHint')}`,
       false,
     )
     if (!ok) return
     await session.saveAll()
+    // an undo per file is not enough here: the editor drops it when the file is reloaded below
+    await record?.('before-replace')
     const done = await replaceInProject(session.fs, options, replacement)
     for (const path of done.changed) await session.reload(path)
     setMessage(t('search.replaced', { count: done.count, files: done.changed.length }))

@@ -179,6 +179,15 @@ describe('zip', () => {
     expect(await dst.readBytes('images/krabbe.png')).toEqual(new Uint8Array([0, 1, 2, 255]))
     expect(await dst.read('main.py')).toBe(await src.read('main.py'))
   })
+  it('exports pending editor texts on top of the stored files (save failed)', async () => {
+    const src = new MemoryFs()
+    await createProject(src, spec)
+    const dst = new MemoryFs()
+    const bytes = await exportZip(src, { 'main.py': 'print("neu")' })
+    expect(await importZip(dst, bytes)).toBe(4)
+    expect(await dst.read('main.py')).toBe('print("neu")')
+    expect(await src.read('main.py')).not.toBe('print("neu")') // the project itself stays as it is
+  })
   it('strips a single wrapper folder and junk, as zipped by the OS', async () => {
     const bytes = zipSync({ 'Demo/main.py': new Uint8Array([49]), 'Demo/classes/A.py': new Uint8Array([50]), '__MACOSX/Demo/._main.py': new Uint8Array([0]), 'Demo/.DS_Store': new Uint8Array([0]) })
     const fs = new MemoryFs()

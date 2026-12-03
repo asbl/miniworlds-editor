@@ -93,7 +93,7 @@ export function Sidebar(p: Props) {
           <HistoryPanel snapshots={p.historyApi.snapshots} available={p.historyApi.history !== null} onOpen={p.onOpenSnapshot} onSave={p.onSaveVersion} />
         </div>
       ) : (
-        p.session && <SearchPanel session={p.session} focusSignal={p.searchSignal} onChanged={p.onChanged} />
+        p.session && <SearchPanel session={p.session} focusSignal={p.searchSignal} onChanged={p.onChanged} record={p.historyApi.record} />
       )}
       <input
         ref={upload}

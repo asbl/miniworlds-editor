@@ -16,7 +16,13 @@ export function useHistory(workspace: Workspace, fs: Fs, session: Session | null
   const lastAuto = useRef(Date.now())
 
   const reload = useCallback(async () => {
-    if (history) setSnapshots(await history.list())
+    if (!history) return
+    try {
+      setSnapshots(await history.list())
+    } catch (error) {
+      // the list is only a convenience; a damaged storage must not take the editor down
+      console.warn('History: list failed', error)
+    }
   }, [history])
 
   /** Never throws: remembering is a safety net and must not get in the way of what the user is doing. */

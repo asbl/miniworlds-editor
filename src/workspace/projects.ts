@@ -28,7 +28,7 @@ export class MemoryStore implements ProjectStore {
   readonly kind = 'memory'
   private projects = new Map<string, Fs>()
   private id = Math.random().toString(36).slice(2)
-  private histories = new Map<string, MemoryFs>()
+  private histories = new Map<string, Fs>()
 
   async list() {
     return [...this.projects.keys()].sort((a, b) => a.localeCompare(b))
@@ -38,7 +38,7 @@ export class MemoryStore implements ProjectStore {
     let fs = this.projects.get(key)
     if (!fs) this.projects.set(key, (fs = new LockedFs(new MemoryFs(), `project-memory-${this.id}-${key}`)))
     let history = this.histories.get(key)
-    if (!history) this.histories.set(key, (history = new MemoryFs()))
+    if (!history) this.histories.set(key, (history = new LockedFs(new MemoryFs(), `history-memory-${this.id}-${key}`)))
     return { kind: this.kind, fs, history }
   }
   async remove(name: string) {
@@ -67,7 +67,13 @@ export class OpfsStore implements ProjectStore {
   }
   async open(name: string): Promise<Workspace> {
     const valid = validateProjectName(name)
-    return { kind: this.kind, fs: new LockedFs(await OpfsFs.open(valid), `project-opfs-${valid}`), history: (await OpfsFs.open(valid, 'history').catch(() => undefined)) as Fs | undefined }
+    const historyHandle = await OpfsFs.open(valid, 'history').catch(() => undefined)
+    return {
+      kind: this.kind,
+      fs: new LockedFs(await OpfsFs.open(valid), `project-opfs-${valid}`),
+      // snapshots are read-modify-written like the project files: two tabs must not overwrite each other's index
+      history: historyHandle ? new LockedFs(historyHandle, `history-opfs-${valid}`) : undefined,
+    }
   }
   async remove(name: string) {
     await (await this.dir()).removeEntry(name, { recursive: true })

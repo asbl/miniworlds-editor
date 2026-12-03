@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryFs } from '../workspace'
+import { LockedFs } from '../workspace/locked'
 import { changeCount, diffLines, hunks } from './diff'
 import { History, compare, hashText } from './history'
 
@@ -82,13 +83,53 @@ describe('History', () => {
     expect((await again.list())[0]).toMatchObject({ id: s?.id, label: 'Stand A' })
     expect(await again.read(s?.id as string)).toEqual({ 'main.py': 'keep' })
   })
-  it('starts over when the index is damaged', async () => {
-    const { fs } = make()
-    await fs.write('index.json', '{not json')
-    const history = new History(fs)
-    expect(await history.list()).toEqual([])
-    expect(await history.record({ 'a.py': '1' }, 'open')).not.toBeNull()
+  it('sees the snapshots of a second History on the same storage (two tabs)', async () => {
+    const fs = new MemoryFs()
+    const first = new History(fs)
+    const second = new History(fs)
+    const a = await first.record({ 'main.py': 'one' }, 'open')
+    const b = await second.record({ 'main.py': 'two' }, 'run')
+    expect((await first.list()).map((s) => s.id)).toEqual([b?.id, a?.id])
+    expect(await first.read(a?.id as string)).toEqual({ 'main.py': 'one' })
   })
+  it('does not delete texts that only another History still refers to', async () => {
+    const fs = new MemoryFs()
+    const first = new History(fs)
+    const second = new History(fs)
+    const a = await first.record({ 'main.py': 'one' }, 'manual', 'A')
+    const b = await second.record({ 'main.py': 'two' }, 'manual', 'B')
+    // the first instance must not clean up with its old idea of the index
+    await first.record({ 'main.py': 'three' }, 'timer')
+    expect(await second.read(b?.id as string)).toEqual({ 'main.py': 'two' })
+    expect(await first.read(a?.id as string)).toEqual({ 'main.py': 'one' })
+  })
+  it('works through a LockedFs without locking itself out', async () => {
+    const history = new History(new LockedFs(new MemoryFs(), 'history-lock-test'))
+    const made = await history.record({ 'main.py': 'x' }, 'open')
+    expect(await history.read(made?.id as string)).toEqual({ 'main.py': 'x' })
+  })
+  it('preserves the history when the index is damaged or unreadable', async () => {
+    const { fs, history } = make()
+    await history.record({ 'main.py': 'original' }, 'open')
+    await fs.write('index.json', '{not json')
+    await expect(history.list()).rejects.toThrow()
+    await expect(history.record({ 'a.py': 'new' }, 'open')).rejects.toThrow()
+    expect(await fs.read('index.json')).toBe('{not json')
+    expect(await fs.read(`objects/${hashText('original')}`)).toBe('original')
+  })
+
+  it('retains the old contents when saving a pruned index fails', async () => {
+    const { fs, history } = make({ maxSnapshots: 1 })
+    const old = await history.record({ 'main.py': 'old' }, 'open')
+    const write = fs.write.bind(fs)
+    fs.write = (path, contents) => {
+      if (path === 'index.json') return Promise.reject(new Error('quota'))
+      return write(path, contents)
+    }
+    await expect(history.record({ 'main.py': 'new' }, 'timer')).rejects.toThrow('quota')
+    expect(await history.read(old!.id)).toEqual({ 'main.py': 'old' })
+  })
+
   it('labels, removes and cleans up unreferenced texts', async () => {
     const { fs, history } = make()
     const a = await history.record({ 'main.py': 'one' }, 'open')

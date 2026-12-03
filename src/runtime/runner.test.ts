@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { t } from '../i18n'
+import { BOOT_TIMEOUT_MS, HEARTBEAT_MS, INSTALL_TIMEOUT_MS, RPC_TIMEOUT_MS } from './config'
 import type { FromWorker, ToWorker } from './protocol'
 import { Runner, type CanvasLike, type WorkerLike } from './runner'
 
@@ -7,6 +9,7 @@ class FakeWorker implements WorkerLike {
   terminated = false
   onmessage: WorkerLike['onmessage'] = null
   onerror: WorkerLike['onerror'] = null
+  onmessageerror: WorkerLike['onmessageerror'] = null
   postMessage(message: ToWorker) {
     this.sent.push(message)
   }
@@ -122,6 +125,25 @@ describe('Runner', () => {
     expect((await result).stopped).toBe(true)
     expect(runner.state.phase).toBe('ready')
     expect(workers[0]?.terminated).toBe(false)
+  })
+
+  it('does not report a stop as a finished run when the tasks end first', async () => {
+    const { runner, workers } = setup()
+    await bootReady(runner, workers)
+    const result = runner.run({}, 'main.py', config)
+    await tick()
+    const stopping = runner.stop()
+    // stopping cancels the program's tasks: Python reports their end as `exit`, before the worker confirms the stop
+    workers[0]?.emit({ type: 'exit', error: null, changed: { 'from-exit.txt': new ArrayBuffer(1) }, deleted: [] })
+    await tick()
+    expect(runner.state.phase).toBe('stopping')
+    expect(runner.state.lines.some((line) => line.text === t('run.finished'))).toBe(false)
+    workers[0]?.emit({ type: 'stopped', changed: { 'from-stop.txt': new ArrayBuffer(1) }, deleted: [] })
+    await stopping
+    const done = await result
+    expect(done.stopped).toBe(true)
+    expect(Object.keys(done.changed ?? {})).toEqual(['from-stop.txt'])
+    expect(runner.state.lines.some((line) => line.text === t('run.stopped'))).toBe(true)
   })
 
   it('terminates a worker that does not answer stop (endless loop)', async () => {
@@ -370,6 +392,58 @@ describe('Runner', () => {
       workers[0]!.emit({ type: 'input-request', id: 'd-4', prompt: '', via: 'worker' })
       workers[0]!.emit({ type: 'exit', error: null, changed: {}, deleted: [] })
       expect(runner.state.input).toBeNull()
+    })
+  })
+
+  describe('timeouts and watchdog', () => {
+    it('gives up on a boot that never reports ready', async () => {
+      const { runner, workers } = setup()
+      const boot = runner.ensureBooted(config)
+      await vi.advanceTimersByTimeAsync(BOOT_TIMEOUT_MS + 100)
+      await expect(boot).rejects.toThrow()
+      expect(workers[0]?.terminated).toBe(true)
+      expect(runner.state.phase).toBe('idle')
+      expect(runner.state.lines.some((l) => l.kind === 'stderr')).toBe(true)
+    })
+
+    it('rpc answers with an error instead of waiting forever', async () => {
+      const { runner, workers } = setup()
+      await bootReady(runner, workers)
+      const reply = runner.rpc('model', {})
+      await vi.advanceTimersByTimeAsync(RPC_TIMEOUT_MS + 10)
+      expect(await reply).toMatchObject({ ok: false })
+      const sent = workers[0]?.sent.filter((m) => m.type === 'rpc') as Extract<ToWorker, { type: 'rpc' }>[]
+      // a late reply must not find a waiter any more
+      workers[0]?.emit({ type: 'rpc-result', id: sent[0]?.id as number, reply: { ok: true, value: 'late' } })
+      expect(runner.state.phase).toBe('ready')
+    })
+
+    it('an install that never answers terminates the worker', async () => {
+      const { runner, workers } = setup()
+      await bootReady(runner, workers)
+      const result = runner.install('requests', config)
+      await vi.advanceTimersByTimeAsync(INSTALL_TIMEOUT_MS + 10)
+      expect(await result).toMatchObject({ ok: false })
+      expect(workers[0]?.terminated).toBe(true)
+    })
+
+    it('treats a message error as a crash', async () => {
+      const { runner, workers } = setup()
+      await bootReady(runner, workers)
+      const result = runner.run({}, 'main.py', config)
+      await tick()
+      workers[0]?.onmessageerror?.({})
+      expect((await result).stopped).toBe(true)
+      expect(runner.state.failed).toBe(true)
+      expect(workers[0]?.terminated).toBe(true)
+    })
+
+    it('restarts a worker that stops answering pings', async () => {
+      const { runner, workers } = setup()
+      await bootReady(runner, workers)
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS + RPC_TIMEOUT_MS + 10)
+      expect(workers[0]?.terminated).toBe(true)
+      expect(runner.state.phase).toBe('idle')
     })
   })
 })

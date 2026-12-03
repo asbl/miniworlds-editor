@@ -17,8 +17,9 @@ export interface KeyValue {
   set(key: string, value: string): void
 }
 
+const memory = new Map<string, string>()
+
 export function browserKeyValue(): KeyValue {
-  const memory = new Map<string, string>()
   return {
     get(key) {
       try {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Session, type Surface } from '../ui/session'
 import { MemoryFs } from '../workspace'
-import { History } from './history'
+import { History, hashText } from './history'
 import { readTexts, restoreAll, restoreFile } from './restore'
 
 const surface: Surface = { show() {}, clear() {}, forget() {}, reveal() {}, markError() {}, clearErrors() {} }
@@ -73,4 +73,18 @@ describe('restore', () => {
     const old = await history.record(await readTexts(fs, session), 'open')
     await expect(restoreFile(deps, old?.id as string, 'nope.py')).rejects.toThrow('file-not-in-snapshot')
   })
+  it('refuses to modify the project if any snapshot content is missing or damaged', async () => {
+    const { fs, session } = await setup()
+    const storage = new MemoryFs()
+    const history = new History(storage)
+    const snapshot = await history.record(await readTexts(fs, session), 'open')
+    await fs.write('main.py', 'new work')
+    const path = `objects/${hashText('a1')}`
+    await storage.write(path, 'corrupt')
+    await expect(restoreAll({ fs, session, history }, snapshot!.id)).rejects.toThrow('Invalid history content')
+    await storage.remove(path)
+    await expect(restoreAll({ fs, session, history }, snapshot!.id)).rejects.toThrow()
+    expect(await readTexts(fs, null)).toEqual({ 'main.py': 'new work', 'classes/A.py': 'a1' })
+  })
+
 })

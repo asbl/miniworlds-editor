@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyModel } from '../uml/model'
-import { chainOf, engineBaseOf, labelOf, membersOf, parseIndex, parseSignature, snippetFor, type ApiIndex } from './apiIndex'
+import { chainOf, engineBaseOf, labelOf, membersOf, parseIndex, parseSignature, snippetFor, translateDoc, usedClassesOf, type ApiIndex } from './apiIndex'
 
 const index: ApiIndex = {
   classes: {
@@ -29,6 +29,37 @@ describe('chainOf / membersOf', () => {
   it('filters by name or doc', () => {
     expect(membersOf(index, ['Actor'], 'TURN').map((r) => r.member.name)).toEqual(['turn_left'])
     expect(membersOf(index, ['Actor'], 'forward').map((r) => r.member.name)).toEqual(['move'])
+  })
+  it('filters with the documentation shown to the pupil', () => {
+    const docs = (member: { name: string; doc: string }) => (member.name === 'move' ? 'Bewegt den Actor.' : member.doc)
+    expect(membersOf(index, ['Actor'], 'bewegt', docs).map((r) => r.member.name)).toEqual(['move'])
+  })
+})
+
+describe('translateDoc', () => {
+  it('shows the German description in the German editor and keeps the type hint', () => {
+    expect(translateDoc('Add a costume to the actor.', 'de')).toBe('Fügt dem Actor ein Kostüm hinzu.')
+    expect(translateDoc('float: Actor x-position.', 'de')).toBe('float: x-Position des Actors.')
+  })
+  it('leaves English text alone and falls back when a line is unknown', () => {
+    expect(translateDoc('Add a costume to the actor.', 'en')).toBe('Add a costume to the actor.')
+    expect(translateDoc('Not in the catalog.', 'de')).toBe('Not in the catalog.')
+  })
+})
+
+describe('usedClassesOf', () => {
+  const model = { ...emptyModel(), classes: [
+    { name: 'Wurm', file: 'a.py', line: 1, end_line: 3, bases: ['Tier'], methods: [], attributes: [], kind: 'actor' as const },
+    { name: 'Tier', file: 'b.py', line: 1, end_line: 3, bases: ['Circle'], methods: [], attributes: [], kind: 'actor' as const },
+  ], libraries: [{ name: 'World', base: null, kind: 'world' as const }] }
+
+  it('keeps the engine classes a project builds on and creates, sorted', () => {
+    expect(usedClassesOf(index, model, [{ typeName: 'Actor' }, { typeName: 'Wurm' }])).toEqual(['Actor', 'Circle', 'World'])
+  })
+  it('ignores own classes, unknown names and a missing model', () => {
+    expect(usedClassesOf(index, model, [{ typeName: 'Tier' }])).toEqual(['Circle', 'World'])
+    expect(usedClassesOf(index, null, [{ typeName: 'Nope' }])).toEqual([])
+    expect(usedClassesOf(index, null, [])).toEqual([])
   })
 })
 

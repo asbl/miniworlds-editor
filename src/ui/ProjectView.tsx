@@ -46,7 +46,7 @@ import { useTrace } from '../trace/useTrace'
 import { suggestIdeas } from '../tasks/suggest'
 import { LiveSync } from '../live/liveSync'
 import { ApiPanel } from '../api/ApiPanel'
-import { engineBaseOf, snippetFor, type ApiMember } from '../api/apiIndex'
+import { engineBaseOf, snippetFor, usedClassesOf, type ApiMember } from '../api/apiIndex'
 import { useApiIndex } from '../api/useApi'
 import { classAtLine, type ModelClass } from '../uml/model'
 import { matchesHandler } from '../events/events'
@@ -62,7 +62,9 @@ interface Props {
   catalog: Catalog
   language: LanguageService
   /** The parent calls this to flush unsaved edits before export, switching projects, etc. */
-  registerFlush: (flush: (() => Promise<void>) | null) => void
+  registerFlush: (flush: (() => Promise<void>) | null, pending?: () => Record<string, string>) => void
+  /** Backup with pending editor texts on top of the stored files (used when saving failed). */
+  onBackup?: (pending: Record<string, string>) => Promise<void>
   /** The project belongs to a page that embeds the editor: no "saved in the browser" notes. */
   embedded?: boolean
   /** The project is shared with others: their changes arrive through this. */
@@ -76,7 +78,7 @@ interface Props {
 /** Working together: a safe state every minute, so that what somebody deletes by mistake is not older than that. */
 const COLLAB_HISTORY_MS = 60 * 1000
 
-export function ProjectView({ workspace, projectName, runner, catalog, language, registerFlush, pythonSettingsOpen, onClosePythonSettings, embedded = false, collab = null }: Props) {
+export function ProjectView({ workspace, projectName, runner, catalog, language, registerFlush, onBackup, pythonSettingsOpen, onClosePythonSettings, embedded = false, collab = null }: Props) {
   const lang = useLang()
   const { fs } = workspace
   const [entries, setEntries] = useState<FileEntry[]>([])
@@ -95,7 +97,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   const metaFlush = useRef<() => Promise<void>>(async () => {})
 
   const refresh = useCallback(async () => setEntries(await fs.list()), [fs])
-  const { mount, host, session } = useEditorSession({ fs, collab, lang, registerFlush, flushMeta: metaFlush, refresh, onCursor: (position) => {
+  const { mount, host, session } = useEditorSession({ fs, projectName, collab, lang, registerFlush, flushMeta: metaFlush, refresh, onCursor: (position) => {
       setCursor(position)
       collab?.setFocus(position.path, position.line)
     }, onProblems: setProblems })
@@ -198,7 +200,10 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
       return engineObjectKind(typeName) ?? 'other'
     }
   }, [classModel.model, apiIndex])
-  const objects = useMemo(() => collectObjects(classModel.files, objectKindOf).filter((o) => (o.kind === 'actor' || o.kind === 'world') && (o.topLevel || o.assignTo !== undefined || o.handlers.length > 0)), [classModel.files, objectKindOf])
+  const allObjects = useMemo(() => collectObjects(classModel.files, objectKindOf), [classModel.files, objectKindOf])
+  const objects = useMemo(() => allObjects.filter((o) => (o.kind === 'actor' || o.kind === 'world') && (o.topLevel || o.assignTo !== undefined || o.handlers.length > 0)), [allObjects])
+  // the reference lists only what this program builds on and creates, not every class the engine ships
+  const apiUsed = useMemo(() => (apiIndex ? usedClassesOf(apiIndex, classModel.model, allObjects) : []), [apiIndex, classModel.model, allObjects])
   const cursorObject = cursor ? objectAtLine(objects, cursor.path, cursor.line) : null
   useEffect(() => {
     if (host.current) host.current.objectKind = objectKindOf
@@ -303,7 +308,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   function insertMember(member: ApiMember) {
     if (!state.active?.endsWith('.py')) return void infoDialog(t('api.title'), t('api.noEditor'))
     setPane('editor')
-    void host.current?.insertBlockWithPrompt({ id: 'api', group: 'move', kind: 'statement', code: snippetFor(member) })
+    void host.current?.insertBlockWithPrompt({ id: 'api', group: 'move', kind: 'statement', code: snippetFor(member) }, t('api.title'))
   }
 
   function openSearch() {
@@ -359,6 +364,19 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
         }
       }}
     >
+      {state.failed.size > 0 && (
+        <div class="notice error" role="alert">
+          <span>{t('save.failed', { files: [...state.failed].join(', ') })}</span>
+          <button type="button" class="primary" onClick={() => void session?.retryAll()}>
+            {t('save.retry')}
+          </button>
+          {onBackup && (
+            <button type="button" onClick={() => void onBackup(session?.pendingTexts() ?? {})}>
+              {t('save.backup')}
+            </button>
+          )}
+        </div>
+      )}
       <ProjectToolbar
         pythonSettingsOpen={pythonSettingsOpen}
         onClosePythonSettings={onClosePythonSettings}
@@ -405,7 +423,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
           onOpenSnapshot={(snapshot) => void history.openSnapshot(snapshot)}
           onSaveVersion={() => void history.saveVersion()}
           onChanged={() => void refresh()}
-          api={<ApiPanel index={apiIndex} start={apiStart} onInsert={insertMember} />}
+          api={<ApiPanel index={apiIndex} start={apiStart} used={apiUsed} onInsert={insertMember} />}
           objects={
             <ObjectPanel
               objects={objects}

@@ -88,6 +88,7 @@ function explainKnown(trace: string, lang?: Lang): string | null {
     case 'TabError':
       return say('explain.indent.mismatch')
     case 'SyntaxError':
+      if (/^Non-UTF-8 code starting with/.test(plain)) return say('explain.encoding')
       if (/^expected ':'/.test(plain)) return say('explain.syntax.colon')
       if ((m = /^'([([{])' was never closed/.exec(plain))) return say('explain.syntax.unclosed', { bracket: m[1] as string })
       if ((m = /^unmatched '([)\]}])'/.exec(plain))) return say('explain.syntax.unmatched', { bracket: m[1] as string })

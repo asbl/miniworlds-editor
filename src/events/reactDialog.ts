@@ -22,6 +22,7 @@ export async function askEvent(
   const events = GROUPS.flatMap((group) => eventsFor(target).filter((e) => e.group === group && (e.param !== 'object' || objectNames?.length)))
   const first = await openDialog({
     title: t('event.title', { name: className }),
+    className: 'event-dialog',
     message: t('event.intro'),
     submit: 'event.next',
     fields: [
@@ -30,7 +31,12 @@ export async function askEvent(
         key: 'event',
         label: t('event.which'),
         initial: events[0]?.id ?? '',
-        options: events.map((e) => ({ value: e.id, label: `${t(`eventgroup.${e.group}` as MessageKey)}: ${t(`event.${e.id}` as MessageKey)}`, hint: hintOf(e) })),
+        options: events.map((e) => ({
+          value: e.id,
+          label: t(`event.${e.id}` as MessageKey),
+          hint: hintOf(e),
+          group: t(`eventgroup.${e.group}` as MessageKey),
+        })),
       },
     ],
   })

@@ -18,7 +18,10 @@ export function registerServiceWorker(onUpdate: (handle: PwaHandle) => void): vo
   // load later (language worker, ruff) may no longer exist: they must be told, not left to break.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return
-    onUpdate({ kind: 'activated', applyUpdate: async (before) => (await before?.().catch(() => {}), reload()) })
+    onUpdate({ kind: 'activated', applyUpdate: async (before) => {
+      await before?.()
+      reload()
+    } })
   })
   void navigator.serviceWorker
     .register(new URL('sw.js', document.baseURI).href)
@@ -27,9 +30,23 @@ export function registerServiceWorker(onUpdate: (handle: PwaHandle) => void): vo
         onUpdate({
           kind: 'waiting',
           async applyUpdate(before) {
-            await before?.().catch(() => {}) // unsaved typing must reach the file system before the page goes away
-            navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true })
-            worker.postMessage('skip-waiting')
+            const controller = navigator.serviceWorker.controller
+            await before?.()
+            if (navigator.serviceWorker.controller === controller) {
+              await new Promise<void>((resolve, reject) => {
+                const changed = () => resolve()
+                navigator.serviceWorker.addEventListener('controllerchange', changed, { once: true })
+                try {
+                  worker.postMessage('skip-waiting')
+                } catch (error) {
+                  navigator.serviceWorker.removeEventListener('controllerchange', changed)
+                  reject(error)
+                }
+              })
+              // Edits can arrive while the browser activates the update.
+              await before?.()
+            }
+            reload()
           },
         })
       // a version that finished installing while the page was open, or one that was already waiting at load

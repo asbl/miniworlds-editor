@@ -53,7 +53,7 @@ export function EditorPane({ fs, session, state, mount, host, language, language
               >
                 {path}
                 {state.dirty.has(path) && (
-                  <span class="dot" role="img" aria-label={t('tabs.unsaved')}>
+                  <span class={state.failed.has(path) ? 'dot failed' : 'dot'} role="img" aria-label={t('tabs.unsaved')}>
                     {' '}
                     ●
                   </span>
@@ -117,7 +117,9 @@ export function EditorPane({ fs, session, state, mount, host, language, language
         <button type="button" class="status-history" aria-expanded={historyOpen} onClick={onOpenHistory}>
           {t('history.title')}
         </button>
-        <span>{state.dirty.size > 0 ? t('status.saving') : t('status.saved')}</span>
+        <span class={state.failed.size > 0 ? 'status-save failed' : 'status-save'}>
+          {state.failed.size > 0 ? t('status.unsaved') : state.dirty.size > 0 ? t('status.saving') : t('status.saved')}
+        </span>
       </div>
     </div>
   )

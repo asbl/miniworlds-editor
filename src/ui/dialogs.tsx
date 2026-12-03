@@ -2,16 +2,37 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { t, useLang, type MessageKey } from '../i18n'
 
+export interface RadioOption {
+  value: string
+  label: string
+  hint?: string
+  /** Options with the same group are listed under one heading. */
+  group?: string
+}
+
 export type Field =
   | { kind: 'text'; key: string; label: string; initial?: string; placeholder?: string }
-  | { kind: 'radio'; key: string; label: string; initial: string; options: { value: string; label: string; hint?: string }[] }
+  | { kind: 'radio'; key: string; label: string; initial: string; options: RadioOption[] }
   | { kind: 'checkbox'; key: string; label: string; initial: boolean }
   | { kind: 'select'; key: string; label: string; initial: string; options: { value: string; label: string }[] }
 
 export type Values = Record<string, string | boolean>
 
+/** Keeps the order of first appearance and collects consecutive options with the same heading. */
+function groupOptions(options: RadioOption[]): { group?: string; options: RadioOption[] }[] {
+  const groups: { group?: string; options: RadioOption[] }[] = []
+  for (const option of options) {
+    const last = groups[groups.length - 1]
+    if (last && last.group === option.group) last.options.push(option)
+    else groups.push({ group: option.group, options: [option] })
+  }
+  return groups
+}
+
 export interface DialogSpec {
   title: string
+  /** Extra class on the dialog element, e.g. to give a long form more room. */
+  className?: string
   /** Plain explanatory text above the fields (also the whole body of a confirmation). */
   message?: string
   fields?: Field[]
@@ -37,12 +58,22 @@ interface Pending {
 
 let setCurrent: ((p: Pending | null) => void) | null = null
 let seq = 0
+/** The dialog on screen and the ones behind it: a second question waits instead of pushing the first away. */
+let shown: Pending | null = null
+const waiting: Pending[] = []
+
+function show(next: Pending | null): void {
+  shown = next
+  setCurrent?.(next)
+}
 
 /** Opens a modal dialog; resolves with the field values, or null when cancelled. Own dialogs because iframes may block window.prompt. */
 export function openDialog(spec: DialogSpec): Promise<Values | null> {
   return new Promise((resolve) => {
     if (!setCurrent) return resolve(null)
-    setCurrent({ id: ++seq, spec, resolve })
+    const pending = { id: ++seq, spec, resolve }
+    if (shown) waiting.push(pending)
+    else show(pending)
   })
 }
 
@@ -58,9 +89,14 @@ export function DialogHost() {
     setCurrent = setPending
     return () => {
       setCurrent = null
+      // nobody is left to answer: the waiting questions must not hang
+      shown?.resolve(null)
+      shown = null
+      for (const queued of waiting.splice(0)) queued.resolve(null)
     }
   }, [])
-  return pending ? <DialogView key={pending.id} pending={pending} close={() => setPending(null)} /> : null
+  const close = () => show(waiting.shift() ?? null)
+  return pending ? <DialogView key={pending.id} pending={pending} close={close} /> : null
 }
 
 function DialogView({ pending, close }: { pending: Pending; close: () => void }) {
@@ -78,6 +114,7 @@ function DialogView({ pending, close }: { pending: Pending; close: () => void })
   }, [])
 
   const finish = (result: Values | null) => {
+    ref.current?.close() // returns the focus to what opened the dialog
     resolve(result)
     close()
   }
@@ -95,7 +132,13 @@ function DialogView({ pending, close }: { pending: Pending; close: () => void })
   }
 
   return (
-    <dialog ref={ref} class={spec.warning ? 'dialog warning' : 'dialog'} aria-labelledby={`dialog-title-${pending.id}`} aria-describedby={spec.message ? `dialog-message-${pending.id}` : undefined} onCancel={(e) => (e.preventDefault(), finish(null))}>
+    <dialog
+      ref={ref}
+      class={['dialog', spec.warning && 'warning', spec.className].filter(Boolean).join(' ')}
+      aria-labelledby={`dialog-title-${pending.id}`}
+      aria-describedby={spec.message ? `dialog-message-${pending.id}` : undefined}
+      onCancel={(e) => (e.preventDefault(), finish(null))}
+    >
       <form onSubmit={(e) => void submit(e)}>
         <h2 id={`dialog-title-${pending.id}`}>{spec.title}</h2>
         {spec.message && (
@@ -132,22 +175,36 @@ function DialogView({ pending, close }: { pending: Pending; close: () => void })
               </label>
             )}
             {field.kind === 'radio' && (
-              <fieldset>
+              <fieldset class="radios">
                 <legend>{field.label}</legend>
-                {field.options.map((o) => (
-                  <label class="inline radio" key={o.value}>
-                    <input
-                      type="radio"
-                      name={field.key}
-                      checked={values[field.key] === o.value}
-                      onChange={() => set(field.key, o.value)}
-                    />
-                    <span>
-                      {o.label}
-                      {o.hint && <small>{o.hint}</small>}
-                    </span>
-                  </label>
-                ))}
+                {groupOptions(field.options).map((group, index) => {
+                  const options = (
+                    <div class={group.group ? 'radio-grid' : undefined}>
+                      {group.options.map((o) => (
+                        <label class="inline radio" key={o.value}>
+                          <input
+                            type="radio"
+                            name={field.key}
+                            checked={values[field.key] === o.value}
+                            onChange={() => set(field.key, o.value)}
+                          />
+                          <span>
+                            {o.label}
+                            {o.hint && <small>{o.hint}</small>}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )
+                  return group.group ? (
+                    <fieldset class="radio-group" key={`${group.group}-${index}`}>
+                      <legend>{group.group}</legend>
+                      {options}
+                    </fieldset>
+                  ) : (
+                    <div key={`group-${index}`}>{options}</div>
+                  )
+                })}
               </fieldset>
             )}
           </div>

@@ -17,6 +17,8 @@ export const welcomeEn: Record<keyof typeof welcomeDe, string> = {
   'import.folder.button': 'Choose folder …',
   'import.zip.button': 'Choose ZIP file …',
   'import.files.button': 'Choose Python files …',
+  'import.split': 'Split classes into files of their own (experimental)',
+  'import.split.hint': 'The preview shows which classes can move into files of their own for the diagram.',
   'project.importHelp': 'Import …',
   'share.legacyFailed': 'The project link is incomplete, invalid or too large. Please copy the whole link again, or pass the project on as a ZIP.',
   'backup.full': 'The storage of this browser is almost full. Download your project as a ZIP file so that nothing is lost.',

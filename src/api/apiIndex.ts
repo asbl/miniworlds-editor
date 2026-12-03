@@ -1,4 +1,6 @@
+import type { Lang } from '../i18n'
 import type { ClassModel } from '../uml/model'
+import { apiDocsDe } from './docs.de'
 
 /** miniworlds' `tools.api_index.build_index()`: per public class the members it defines itself. */
 export interface ApiMember {
@@ -24,6 +26,21 @@ export function parseIndex(json: string): ApiIndex | null {
   } catch {
     return null
   }
+}
+
+/** The leading type hint the engine puts in property docstrings: `float: …`, `tuple[float, float]: …`. */
+const TYPE_PREFIX = /^([A-Za-z_][\w.[\], |]*):\s+/
+
+/** The engine documents in English; show the German line when the editor is German, with the type hint kept. */
+export function translateDoc(doc: string, lang: Lang): string {
+  if (!doc || lang !== 'de') return doc
+  const normalized = doc.replace(/\s+/g, ' ').trim()
+  const direct = apiDocsDe[normalized]
+  if (direct) return direct
+  const prefix = TYPE_PREFIX.exec(normalized)
+  if (!prefix) return doc
+  const translated = apiDocsDe[normalized.slice(prefix[0].length)]
+  return translated ? `${prefix[1]}: ${translated}` : doc
 }
 
 /** The class and its public bases, nearest first: Circle → Shape → Actor. */
@@ -53,13 +70,25 @@ export function engineBaseOf(model: ClassModel | null, index: ApiIndex, userClas
   return null
 }
 
+/** The engine classes the project actually uses: the bases of its classes and the classes of the objects it creates. */
+export function usedClassesOf(index: ApiIndex, model: ClassModel | null, objects: readonly { typeName: string }[]): string[] {
+  const used = new Set<string>()
+  const add = (name: string | null | undefined) => {
+    if (name && index.classes[name]) used.add(name)
+  }
+  for (const cls of model?.classes ?? []) for (const base of cls.bases) add(base)
+  for (const library of model?.libraries ?? []) add(library.name)
+  for (const object of objects) add(object.typeName)
+  return [...used].sort()
+}
+
 export interface Row {
   from: string
   member: ApiMember
 }
 
 /** Members of the chain (own ones first, then inherited), filtered by a search text in the name or the doc line. */
-export function membersOf(index: ApiIndex, chain: string[], query: string): Row[] {
+export function membersOf(index: ApiIndex, chain: string[], query: string, docOf: (member: ApiMember) => string = (member) => member.doc): Row[] {
   const needle = query.trim().toLowerCase()
   const seen = new Set<string>()
   const rows: Row[] = []
@@ -67,7 +96,7 @@ export function membersOf(index: ApiIndex, chain: string[], query: string): Row[
     for (const member of index.classes[cls]?.members ?? []) {
       if (seen.has(member.name)) continue
       seen.add(member.name)
-      if (needle && !member.name.toLowerCase().includes(needle) && !member.doc.toLowerCase().includes(needle)) continue
+      if (needle && !member.name.toLowerCase().includes(needle) && !docOf(member).toLowerCase().includes(needle)) continue
       rows.push({ from: cls, member })
     }
   }

@@ -187,14 +187,14 @@ with sync_playwright() as p:
     # --- 4. the event assistant
     page.locator(".uml-box", has=page.locator(".uml-name", has_text="Figur")).locator(".uml-head").click()
     page.get_by_role("group", name="Figur", exact=True).get_by_role("button", name="Ereignis hinzufügen").click()
-    page.get_by_label("Taste: Beim Drücken einer Taste (einmal)").check()
+    page.get_by_label("Beim Drücken einer Taste (einmal)").check()
     page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
     page.locator("dialog select").select_option("left")
     page.get_by_role("button", name="Anlegen").click()
     check("the assistant writes the method for the key", eventually(lambda: "def on_key_down_left(self):" in page.locator(".cm-content").inner_text(), 10000), page.locator(".cm-content").inner_text()[-300:])
     page.wait_for_timeout(600)
     menu("Figur", "Reagieren auf")
-    page.get_by_label("Taste: Beim Drücken einer Taste (einmal)").check()
+    page.get_by_label("Beim Drücken einer Taste (einmal)").check()
     page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
     page.locator("dialog select").select_option("left")
     page.get_by_role("button", name="Anlegen").click()
@@ -240,7 +240,10 @@ with sync_playwright() as p:
     check("the search narrows the list", eventually(lambda: 1 <= page.locator(".api-row").count() <= 3, 5000), str(page.locator(".api-label").all_inner_texts()))
     page.locator(".cm-line").filter(has_text=re.compile(r"^\s*pass$")).first.click()
     page.locator(".api-row", has_text="turn_left").first.click()
-    check("a click inserts the call", eventually(lambda: "self.turn_left(" in page.locator(".cm-content").inner_text(), 5000))
+    check("a click opens the description", eventually(lambda: page.locator(".api-detail").count() == 1, 5000))
+    check("the description is in German", "Dreht den Actor nach links." in page.locator(".api-detail-doc").inner_text(), page.locator(".api-detail-doc").inner_text())
+    page.locator(".api-add").click()
+    check("the add button inserts the call", eventually(lambda: "self.turn_left(" in page.locator(".cm-content").inner_text(), 5000))
 
     # --- 10. objects-first: the object list and a registered sensor handler
     OBJECTS = '''import miniworlds as mw
@@ -268,7 +271,7 @@ if __name__ == "__main__":
     page.get_by_role("tab", name="Objekte").click()
     check("the object list finds worlds, actors and local objects", eventually(lambda: page.locator(".object-row").count() == 6, 20000), page.locator(".sidebar").inner_text()[:300])
     page.locator(".object-row", has_text="player").get_by_role("button", name="Reagieren auf …").click()
-    page.get_by_label("berührt ein anderes Objekt (Sensor)").check()
+    page.get_by_label("Berührt ein anderes Objekt (Sensor)").check()
     page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
     check("the sensor dialog offers only objects that are in scope", eventually(lambda: page.locator("dialog[open] option").all_inner_texts() == ["door"], 5000), str(page.locator("dialog[open] option").all_inner_texts()))
     page.locator("dialog[open] select").select_option("door")
@@ -279,7 +282,7 @@ if __name__ == "__main__":
         page.locator(".cm-content").inner_text()[-300:],
     )
     page.locator(".object-row", has_text="player").get_by_role("button", name="Reagieren auf …").click()
-    page.get_by_label("berührt ein anderes Objekt (Sensor)").check()
+    page.get_by_label("Berührt ein anderes Objekt (Sensor)").check()
     page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
     page.locator("dialog[open] select").select_option("door")
     page.locator("dialog[open]").get_by_role("button", name="Anlegen", exact=True).click()

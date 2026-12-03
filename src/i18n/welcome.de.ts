@@ -18,6 +18,8 @@ export const welcomeDe = {
   'import.folder.button': 'Ordner auswählen …',
   'import.zip.button': 'ZIP-Datei auswählen …',
   'import.files.button': 'Python-Dateien auswählen …',
+  'import.split': 'Klassen in eigene Dateien aufteilen (experimentell)',
+  'import.split.hint': 'Die Vorschau zeigt, welche Klassen für das Diagramm in eigene Dateien verschoben werden können.',
   'project.importHelp': 'Importieren …',
   // ---- backup ----
   'share.legacyFailed': 'Der Projektlink ist unvollständig, ungültig oder zu groß. Bitte den vollständigen Link noch einmal kopieren oder das Projekt als ZIP übertragen.',

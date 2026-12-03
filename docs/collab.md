@@ -6,7 +6,10 @@ Mehrere Personen bearbeiten **dasselbe Projekt live**: jede sieht den Code, die 
 
 - Menüpunkt **👥 Multiplayer** in der oberen Leiste → *Multiplayer starten* → Einladungslink weitergeben; der QR-Code lässt sich über *QR-Code anzeigen* aufklappen.
 - Wer den Link öffnet, wird nach einem Namen gefragt. Beim ersten Beitritt entsteht das Projekt „Multiplayer abcd-efgh“ auf dem eigenen Gerät. Bei späteren Beitritten wird die vorhandene Kopie samt Verlauf wiederverwendet, auch wenn sie noch den früheren Namen „Gemeinsam arbeiten abcd-efgh“ oder „Work together abcd-efgh“ trägt. Andere Projekte bleiben unberührt.
-- Der Raum merkt sich das Projekt: nach einem Neuladen verbindet es sich selbst wieder.
+- Der Raum merkt sich das Projekt für die laufende Browser-Sitzung: nach einem Neuladen verbindet es sich selbst
+  wieder. Nach dem Schließen des Browsers nicht mehr — die Einladung enthält den Schreibschlüssel und das
+  Raumgeheimnis und bleibt deshalb nicht auf dem Gerät (geteilter Schulrechner). Wer weiterarbeiten will, öffnet
+  den Link erneut oder tritt mit dem Kurzcode bei; „Gemeinsam arbeiten beenden“ löscht die gemerkte Einladung sofort.
 - *Multiplayer verlassen* trennt nur die Verbindung; das Projekt bleibt als Kopie auf dem Gerät.
 - Der Verlauf bleibt pro Gerät.
 

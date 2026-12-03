@@ -6,7 +6,7 @@ Usage:  python test/pwa.py [chromium|firefox]
 import json, os, re, shutil, sys
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(__file__))
-from support import FILES_FIRST, Server, check, console, copy_dist, eventually, failures, set_main, wait_ready
+from support import FAIL_WRITE, FILES_FIRST, Server, check, console, copy_dist, eventually, failures, set_main, wait_ready
 
 BROWSER = sys.argv[1] if len(sys.argv) > 1 else "chromium"
 PORT = 4180
@@ -21,6 +21,7 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.add_init_script(FILES_FIRST)
+    page.add_init_script(FAIL_WRITE)
     page.goto(URL)
     page.wait_for_selector(".tree", timeout=30000)
 
@@ -81,7 +82,17 @@ with sync_playwright() as p:
     page.evaluate("navigator.serviceWorker.getRegistration().then(r => r.update())")
     check("update banner appears", eventually(lambda: page.locator(".notice", has_text="neue Version").count() + page.locator(".notice", has_text="new version").count() > 0, 30000))
     check("old build keeps running until the user agrees", old_cache in cache_names())
-    page.locator(".notice button.primary").first.click()
+    page.evaluate("window.__failOnText = '# pending update'; window.__failPersistently = true")
+    set_main(page, 'print("offline hallo")\n# pending update')
+    page.locator(".notice[aria-label='Neu laden'] button.primary").click()
+    dialog = page.locator("dialog[open]")
+    check("failed saving keeps the editor open", eventually(lambda: "Seite bleibt geöffnet" in dialog.inner_text(), 5000))
+    check("the update is still waiting", old_cache in cache_names())
+    check("the unsaved edit is still available", "# pending update" in page.locator(".cm-content").inner_text())
+    dialog.get_by_role("button", name="OK", exact=True).click()
+    page.evaluate("window.__failOnText = null")
+    page.get_by_role("button", name="Erneut versuchen").click()
+    page.locator(".notice[aria-label='Neu laden'] button.primary").click()
     check("page reloads onto the new build", eventually(lambda: "mw-shell-newbuild00000" in cache_names() and old_cache not in cache_names(), 30000), str(cache_names()))
     check("the other tab is told to reload (it still runs the old code)", eventually(lambda: other.locator(".notice", has_text="anderen Tab").count() + other.locator(".notice", has_text="another tab").count() > 0, 30000))
     check("project survived the update", eventually(lambda: page.locator(".tree .row-main", has_text="main.py").count() > 0, 30000))

@@ -150,6 +150,7 @@ with sync_playwright() as p:
     # --- drag an actor
     page.mouse.move(*at(page, 300, 80))
     page.mouse.down()
+    page.wait_for_timeout(500)  # selecting opens the inspector, which moves the canvas: aim only once it stands
     page.mouse.move(*at(page, 250, 100), steps=5)
     page.mouse.move(*at(page, 120, 220), steps=5)
     page.mouse.up()

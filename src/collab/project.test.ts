@@ -6,11 +6,15 @@ import { newInvite, readOnlyOf, serializeInvite } from './shared'
 import { rememberRoom } from './storage'
 
 beforeEach(() => {
-  const storage = new Map<string, string>()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => storage.set(key, value),
-  })
+  const memory = () => {
+    const storage = new Map<string, string>()
+    return {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+    }
+  }
+  vi.stubGlobal('localStorage', memory())
+  vi.stubGlobal('sessionStorage', memory())
 })
 afterEach(() => vi.unstubAllGlobals())
 

@@ -27,6 +27,14 @@
   </head>
   <body>
     <div id="app"></div>
+    <!-- Shown until the app has rendered; also explains the page when the module never runs (JavaScript off, broken build). -->
+    <div id="boot-fallback" style="font-family: system-ui, sans-serif; max-width: 40rem; padding: 2rem; color: #334155">
+      <p><strong>Der Editor lädt … / Loading the editor …</strong></p>
+      <p style="font-size: 0.9rem">
+        Bleibt diese Meldung stehen, lade die Seite neu. Der Editor braucht JavaScript. /
+        If this message stays, reload the page. The editor needs JavaScript.
+      </p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
