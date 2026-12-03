@@ -1,5 +1,5 @@
 import type { FileEntry } from '../workspace'
-import { parseToml, stringifyToml } from './toml'
+import { parseToml, stringifyToml, updateToml } from './toml'
 
 export const MANIFEST_FILE = 'project.toml'
 export const ENTRY_DEFAULT = 'main.py'
@@ -33,6 +33,21 @@ export function parseManifest(text: string, fallbackName = ''): Manifest {
     entry: str(project.entry) ?? ENTRY_DEFAULT,
     packages: Array.isArray(pkgs) ? pkgs : [],
   }
+}
+
+/**
+ * The same document with only the known keys changed. Comments, the order of the lines and tables this editor does not
+ * know survive; a file that does not parse is the caller's business (it is replaced, not updated).
+ */
+export function updateManifest(text: string, m: Manifest): string {
+  const { tables } = parseToml(text)
+  const project = tables.project ? 'project' : null // the keys were read from [project] or, without it, from the top
+  return updateToml(text, [
+    { table: project, key: 'name', value: m.name },
+    { table: project, key: 'entry', value: m.entry },
+    { table: project, key: 'miniworlds', value: m.miniworlds },
+    { table: 'packages', key: 'requires', value: m.packages.length > 0 ? m.packages : null },
+  ])
 }
 
 export function serializeManifest(m: Manifest): string {
