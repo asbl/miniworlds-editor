@@ -90,6 +90,11 @@ Liegt neben `index.html` und lässt sich ändern, ohne neu zu bauen (Vorlage: `c
   Vor dem Wechsel werden Eingaben gespeichert; andere offene Tabs werden zum Neuladen aufgefordert. Offene Tabs prüfen stündlich. Der Cache der App-Dateien enthält einen Hash, der Laufzeit-Cache (Pyodide, Wheels, PyPI) trägt die Pyodide-Version im Namen; Veraltetes wird beim Wechsel gelöscht, Antworten, die HTML statt einer Datei sind, werden nicht gespeichert, und es bleiben höchstens 40 Wheels.
 - Ein Schulnetz, das `cdn.jsdelivr.net` sperrt, braucht `npm run selfhost`. Dann kommt Pyodide samt numpy, pygame-ce, jedi und micropip vom eigenen Server (11 Dateien, ca. 16 MB).
   Die miniworlds-Wheels kommen weiterhin von PyPI (`pypi.org`, `files.pythonhosted.org`); auch dafür gilt der Cache nach dem ersten Laden.
+- Die sechs Kern-Dateien und das Lockfile prüft der Lauf gegen feste SHA-256-Summen aus `scripts/pyodide-pins.json`
+  (die Lockfile-Summen decken nur die Pakete ab, nicht sich selbst und nicht den Code, der sie lädt). Fehlt ein Pin,
+  bricht das Skript ab, statt eine ungeprüfte Datei auszuliefern. Nach einem Wechsel von `PYODIDE_VERSION` einmal
+  `node scripts/selfhost.mjs --update-pins` laufen lassen und `scripts/pyodide-pins.json` mitcommitten; die Summen gelten
+  nur für die eingetragene Version.
 - **Voll offline ohne PyPI-Erstzugriff:** `npm run selfhost -- --miniworlds` spiegelt zusätzlich die Versionsliste und alle installierbaren Wheels
   (40 Versionen, ca. 10 MB) nach `dist/wheels/` und `dist/pypi-miniworlds.json` und setzt `miniworldsIndex` in `config.json`.
   Editor, Welt-Worker und Hilfe-Worker lesen dann ausschließlich lokal; das Versionsmenü kennt alle gespiegelten Versionen auch im frischen Browser.
