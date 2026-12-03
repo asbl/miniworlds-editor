@@ -120,6 +120,7 @@ input[type=text], input[type=search], select {
 
 .sidebar { width: var(--sidebar-w, 250px); max-width: 45%; flex: none; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border); overflow: hidden; }
 .sidebar-tabs { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.sidebar-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .sidebar-tabs .tab-list { display: contents; }
 .sidebar-tabs [role=tab] { padding: 8px 12px; color: var(--muted); border-radius: 0; }
 .sidebar-tabs [role=tab][aria-selected=true] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
