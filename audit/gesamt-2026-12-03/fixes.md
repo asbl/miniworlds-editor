@@ -109,3 +109,25 @@ Im Arbeitsbaum liegen weiter fünf Dateien einer anderen Sitzung (`WorldPanel.ts
 Figur die Welt nicht verschiebt. **Ihr eigener neuer Test schlägt fehl** — die Leinwand springt beim
 ersten Auswählen um 33 px nach oben (`selecting an actor does not move the world`, 275,6 → 242,2). Die
 Änderung ist deshalb nicht committet.
+
+## P3 — Sicherheit
+
+**Electron-CSP (erledigt).** Die beiden `http://127.0.0.1:*` / `http://localhost:*` in `connect-src` sind gestrichen
+([server.mjs](../../electron/server.mjs)); die Seite läuft selbst auf `127.0.0.1:<port>`, `'self'` deckt das ab. Der
+Test prüft jetzt, dass keine Lokal-Port-Wildcards mehr im Header stehen. Nicht geprüft: die Electron-Paketierung
+selbst, hier läuft kein `electron:pack`.
+
+**Relay und Nur-Lese-Verbindungen (nicht behebbar, Befund korrigiert).** Der Befund lautete, der Relay lasse
+Nur-Lese-Verbindungen `ephemeral` senden und müsse das auf Awareness beschränken. Beim Umsetzen zeigte sich, dass
+das **am Relay nicht geht**: Der Absender versiegelt die Nutzlast vollständig
+([provider.ts](../../src/collab/provider.ts) `seal`), erst der Empfänger entschlüsselt und liest das Art-Byte
+(`plain[0]`: Anwesenheit oder Konsolenausgabe). Für den Relay ist beides eine zufällig aussehende Bytefolge; eine
+Prüfung dort wäre Kosmetik und kostete die Anwesenheitsanzeige (der Browser-Test `test/collab.py` zählte die
+Lehrkraft nicht mehr). Die Änderung wurde zurückgenommen.
+
+Was ein echter Fix bräuchte, steht damit fest: entweder ein **Art-Byte im Klartext** vor der versiegelten Nutzlast
+plus Prüfung im Client, dass es zum Inhalt passt (Wire-Format-Änderung, beide Seiten), oder eine **Anwesenheit vom
+Relay** selbst (Join/Leave als eigene Nachricht), sodass eine Nur-Lese-Verbindung ohne jedes `ephemeral` auskommt.
+Beides ist mehr als ein P3 und bleibt offen. Der Befund bleibt also bestehen: ein Beobachter mit dem Nur-Lese-Link
+kann unter seinem eigenen Namen gefälschte Cursor- und Konsolenzeilen einspielen — ohne Rechtegewinn und ohne
+Datenabfluss, aber sichtbar für die Klasse.

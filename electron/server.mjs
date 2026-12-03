@@ -9,7 +9,9 @@ export const CSP = [
   "script-src 'self' 'unsafe-eval'", // pygame-ce needs eval in Pyodide
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
-  "connect-src 'self' https://pypi.org https://files.pythonhosted.org https://backend.editor.opencoding.de http://127.0.0.1:* http://localhost:*",
+  // `'self'` covers the local server this app is served from; anything else here would let a project's Python talk to
+  // every service on the machine (dev servers, routers, local model servers)
+  "connect-src 'self' https://pypi.org https://files.pythonhosted.org https://backend.editor.opencoding.de",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",
