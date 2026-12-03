@@ -47,7 +47,10 @@ jobs:
           for t in smoke run blocks miniworlds templates assist entry folder split robustness \
                    experiment layout share student welcome \
                    responsive a11y history world input launch sound rename help; do
-            python test/$t.py chromium || failed="$failed $t"
+            retry=""
+            # student.py: Chromium's tab sometimes crashes after a reload, see test/retry_crash.py
+            if [ $t = student ]; then retry=test/retry_crash.py; fi
+            python $retry test/$t.py chromium || failed="$failed $t"
           done
           kill $preview 2>/dev/null || true
           test -z "$failed" || { echo "FAILED:$failed"; exit 1; }
