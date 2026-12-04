@@ -107,8 +107,13 @@ Run `npm run check:backend` against production, or:
 
 ```sh
 python scripts/check_compatibility.py --frontend public/compatibility.json \
-  --backend ../miniworlds-editor-backend/app/compatibility.json
+  --backend ../miniworlds-editor-backend/app/compatibility.json \
+  --lti ../miniworlds-lti/app/compatibility.json
 ```
+
+`--lti` is optional: it also checks the LTI service manifest (`miniworlds-lti`, deployed at
+`lti.opencoding.de/compatibility.json`) against the backend — the LTI service needs the backend
+capability `lti-bind` for `/api/play/lti-bind`.
 
 Both repositories run a real integration test on changes and daily against the current partner
 `main`. Manual workflow dispatch accepts an exact partner commit/tag for release verification.

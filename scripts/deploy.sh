@@ -17,7 +17,7 @@ test -f "$config_file"
 # A static-only deployment needs no backend, no checkout and no network check.
 backend_url="$(node -e 'const fs=require("fs"); console.log(JSON.parse(fs.readFileSync(process.argv[1],"utf8")).backendUrl || "")' "$config_file")"
 if [[ -n "$backend_url" ]]; then
-  python3 scripts/check_compatibility.py --frontend public/compatibility.json --backend "${BACKEND_MANIFEST:-$backend_url/api/compatibility}"
+  python3 scripts/check_compatibility.py --frontend public/compatibility.json --backend "${BACKEND_MANIFEST:-$backend_url/api/compatibility}" --lti "${LTI_MANIFEST:-https://lti.opencoding.de/compatibility.json}"
 fi
 
 npm test

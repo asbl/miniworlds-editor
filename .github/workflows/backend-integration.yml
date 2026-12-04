@@ -22,6 +22,11 @@ jobs:
           repository: asbl/miniworlds-editor-backend
           ref: ${{ inputs.backend_ref || 'main' }}
           path: classroom-backend
+      - uses: actions/checkout@v4
+        with:
+          repository: asbl/miniworlds-lti
+          ref: main
+          path: lti-service
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -30,7 +35,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check API contract and report required updates
-        run: python scripts/check_compatibility.py --frontend public/compatibility.json --backend classroom-backend/app/compatibility.json
+        run: python scripts/check_compatibility.py --frontend public/compatibility.json --backend classroom-backend/app/compatibility.json --lti lti-service/app/compatibility.json
       - run: npm ci
       - run: pip install -r classroom-backend/requirements.txt playwright
       - run: playwright install --with-deps chromium

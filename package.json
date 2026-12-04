@@ -16,7 +16,8 @@
     "electron:install": "npm --prefix electron install",
     "electron:dev": "npm run build:offline && npm --prefix electron start",
     "electron:pack": "npm run build:offline && npm --prefix electron run pack",
-    "check:backend": "python3 scripts/check_compatibility.py --frontend public/compatibility.json --backend https://backend.editor.opencoding.de/api/compatibility"
+    "check:backend": "python3 scripts/check_compatibility.py --frontend public/compatibility.json --backend https://backend.editor.opencoding.de/api/compatibility --lti https://lti.opencoding.de/compatibility.json",
+    "api-docs": "node scripts/api-docs.mjs"
   },
   "dependencies": {
     "@astral-sh/ruff-wasm-web": "^0.17.5",
