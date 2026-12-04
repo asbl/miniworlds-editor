@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useLang } from '../i18n'
 import { confirmDialog, infoDialog, openDialog } from '../ui/dialogs'
@@ -7,6 +8,7 @@ import { ServerActions } from './ServerActions'
 import './backend.css'
 
 interface Props {
+  renderHeader: (signOutButton: ComponentChildren) => ComponentChildren
   idleMinutes: number
   dialog: 'claim' | 'password' | null
   onDialogChange: (dialog: 'claim' | 'password' | null) => void
@@ -19,7 +21,7 @@ interface Props {
   onLogout: () => Promise<void>
 }
 
-export function BackendPanel({ idleMinutes, dialog, onDialogChange: setDialog, onClaimed, manager, connection, flush, onOpen, onLogout }: Props) {
+export function BackendPanel({ renderHeader, idleMinutes, dialog, onDialogChange: setDialog, onClaimed, manager, connection, flush, onOpen, onLogout }: Props) {
   const lang = useLang()
   const tr = (de: string, en: string) => lang === 'de' ? de : en
   const [remoteProjects, setRemoteProjects] = useState<{id:number;title:string;read_only:boolean}[]>([])
@@ -151,17 +153,21 @@ export function BackendPanel({ idleMinutes, dialog, onDialogChange: setDialog, o
     if (!connection) return
     await connection.answer(task.assignment_id, id, checked)
   }
-  return <section class="backend-panel" aria-label={tr('Projektzugang', 'Project access')}>
+  const signOutButton = connection && (
+    <button class="sign-out-button" disabled={busy} type="button" onClick={() => void perform(async () => {
+      await flush()
+      await connection.sync()
+      if (connection.dirty && !await confirmDialog(tr('Abmelden?', 'Sign out?'), tr('Es gibt ungespeicherte Änderungen. Lade vorher eine Sicherung herunter. Lokalen Entwurf trotzdem entfernen und abmelden?', 'There are unsaved changes. Download a backup first. Remove the local draft and sign out anyway?'))) return
+      await manager.logout(connection)
+      await onLogout()
+    })}>{tr('Abmelden', 'Sign out')}</button>
+  )
+  const panel = <section class="backend-panel" aria-label={tr('Projektzugang', 'Project access')}>
     {connection && <div class="notice">
         <span role="status">{connection.project.title} · {labels[connection.status]}</span>
         <button disabled={busy} type="button" onClick={() => void perform(async () => { await flush(); await connection.retry() })}>{tr('Jetzt speichern', 'Save now')}</button>
         <button type="button" onClick={() => open('password')}>{connection.project.password_protected ? tr('Passwort ändern', 'Change password') : tr('Mit Passwort schützen', 'Protect with password')}</button>
         <ServerActions base={manager.base} connection={connection} busy={busy} perform={perform} flush={flush} onOpen={onOpen} />
-        <button disabled={busy} type="button" onClick={() => void perform(async () => {
-          await flush(); await connection.sync()
-          if (connection.dirty && !await confirmDialog(tr('Abmelden?', 'Sign out?'), tr('Es gibt ungespeicherte Änderungen. Lade vorher eine Sicherung herunter. Lokalen Entwurf trotzdem entfernen und abmelden?', 'There are unsaved changes. Download a backup first. Remove the local draft and sign out anyway?'))) return
-          await manager.logout(connection); await onLogout()
-        })}>{tr('Abmelden', 'Sign out')}</button>
     </div>}
     {connection && <div class="backend-projects">
       <label>{tr('Projekt', 'Project')} <select aria-label={tr('Serverprojekt', 'Server project')} value={connection.project.project_id} disabled={busy} onChange={event => {
@@ -254,4 +260,8 @@ export function BackendPanel({ idleMinutes, dialog, onDialogChange: setDialog, o
       </form>
     </dialog>}
   </section>
+  return <>
+    {renderHeader(signOutButton)}
+    {panel}
+  </>
 }
