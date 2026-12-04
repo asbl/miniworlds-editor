@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { DEFAULT_CONFIG, type AppConfig } from '../config/appConfig'
 import { registerServiceWorker, type PwaHandle } from '../pwa/register'
@@ -701,6 +702,37 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     }
   }
 
+  const renderHeader = (signOutButton: ComponentChildren) => (
+    <header class="topbar">
+      <h1 class="brand">{t('app.title')}</h1>
+      {name && <Menu label={`${t('project.menu')}: ${name} ▾`} items={backendConnection ? projectItems.filter(item => item.label !== t('project.rename') && item.label !== t('project.delete')) : projectItems} />}
+      {preferences.git && workspace && !collab && !backendConnection && <Menu label="Git ▾" items={[
+        { label: t('git.title'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('project') }) },
+        { label: t('git.clone'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('clone') }) },
+      ]} />}
+      <span class="spacer" />
+      {name && collabAvailable && !backendConnection && (
+        <button
+          type="button"
+          class={collab ? `collab-button on ${collabInfo?.status ?? ''}` : 'collab-button'}
+          title={collab && collabInfo ? t('collab.chip.title', { n: collabInfo.people.length }) : t('collab.button.title')}
+          onClick={() => setCollabOpen(true)}
+        >
+          {collab && collabInfo ? `${collabInfo.readOnly ? '👁' : '👥'} ${collabInfo.status === 'connected' ? collabInfo.people.length : '⚠'}` : t('collab.button')}
+        </button>
+      )}
+      {name && (
+        <button type="button" class="backup-button" title={t('backup.title')} onClick={guarded(backup)}>
+          {t('backup.button')}
+        </button>
+      )}
+      {signOutButton}
+      <button type="button" class="settings-button" title={t('prefs.button')} aria-label={t('prefs.button')} onClick={() => void openPreferences()}>
+        <span aria-hidden="true">⚙</span> {t('prefs.button')}
+      </button>
+    </header>
+  )
+
   return (
     <div
       class="shell"
@@ -726,34 +758,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
         }
       }}
     >
-      <header class="topbar">
-        <h1 class="brand">{t('app.title')}</h1>
-        {name && <Menu label={`${t('project.menu')}: ${name} ▾`} items={backendConnection ? projectItems.filter(item => item.label !== t('project.rename') && item.label !== t('project.delete')) : projectItems} />}
-        {preferences.git && workspace && !collab && !backendConnection && <Menu label="Git ▾" items={[
-          { label: t('git.title'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('project') }) },
-          { label: t('git.clone'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('clone') }) },
-        ]} />}
-        <span class="spacer" />
-        {name && collabAvailable && !backendConnection && (
-          <button
-            type="button"
-            class={collab ? `collab-button on ${collabInfo?.status ?? ''}` : 'collab-button'}
-            title={collab && collabInfo ? t('collab.chip.title', { n: collabInfo.people.length }) : t('collab.button.title')}
-            onClick={() => setCollabOpen(true)}
-          >
-            {collab && collabInfo ? `${collabInfo.readOnly ? '👁' : '👥'} ${collabInfo.status === 'connected' ? collabInfo.people.length : '⚠'}` : t('collab.button')}
-          </button>
-        )}
-        {name && (
-          <button type="button" class="backup-button" title={t('backup.title')} onClick={guarded(backup)}>
-            {t('backup.button')}
-          </button>
-        )}
-        <button type="button" class="settings-button" title={t('prefs.button')} aria-label={t('prefs.button')} onClick={() => void openPreferences()}>
-          <span aria-hidden="true">⚙</span> {t('prefs.button')}
-        </button>
-      </header>
-      {backend && <BackendPanel idleMinutes={config.autoSignOutMinutes} dialog={backendDialog} onDialogChange={(next) => {
+      {backend ? <BackendPanel renderHeader={renderHeader} idleMinutes={config.autoSignOutMinutes} dialog={backendDialog} onDialogChange={(next) => {
         if (!next) codeStarter.current = null // closed without a code: the project is the visitor's from now on
         setBackendDialog(next)
       }} onClaimed={starterClaimed} manager={backend} connection={backendConnection} flush={() => flush.current?.() ?? Promise.resolve()} onOpen={show} onLogout={async () => {
@@ -766,7 +771,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           await createStarterProject(store, starter, 'project', await newestVersion())
           await show(starter)
         }
-      }} />}
+      }} /> : renderHeader(null)}
       {backupNote && (
         <div class="notice" role="status">
           <span>{t(backupNote === 'full' ? 'backup.full' : 'backup.hint')}</span>
