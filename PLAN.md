@@ -529,3 +529,31 @@ Plan und Begründung: `docs/klassen-split.md`.
   Dialoge warten aufeinander statt sich zu verdrängen, die Collab-Einladung liegt nur noch im
   `sessionStorage`, die CI fährt alle lauffähigen Browsersuiten, und die Desktop-App erlaubt `about:blank`
   wieder. Alle offenen Punkte stehen im Audit-Bericht.
+
+### Referenz-Generator, Lauf im Embed, Abdeckung (2026-12-04, Branch `feat/editor-sign-out`)
+
+- **Referenz (`docs.de.ts`):** die Tabelle wird jetzt von [scripts/api-docs.mjs](../scripts/api-docs.mjs) aus den
+  deutschen API-Übersetzungen eines miniworlds-Checkouts erzeugt (`npm run api-docs`, `--index` filtert auf die
+  Zeilen, die die gepinnte Engine wirklich hat, `--check` schreibt nichts und meldet eine veraltete Datei). Der
+  Kopf der Datei sagt das, statt „Generated“ zu behaupten.
+  [docs.de.test.ts](../src/api/docs.de.test.ts) bewacht das Ergebnis: keine doppelten Schlüssel (ein Duplikat
+  gewinnt still), Schlüssel, die der Whitespace-normalisierte Lookup findet, keine Zeile, die Englisch wiederholt,
+  intakte Backticks und Satzenden, und eine Untergrenze, damit eine kaputte Neuerzeugung nicht die ganze Tabelle
+  leert. [api-docs.test.mjs](../scripts/api-docs.test.mjs) prüft den Parser (Fortsetzungszeilen, Escapes, fuzzy,
+  obsolet) und dass der Generator die committete Datei Byte für Byte reproduziert.
+  **Sichtbar statt still:** `docCoverage` zählt, wie viele Engine-Texte deutsch sind; „Bericht kopieren“ nennt die
+  Zahl („Referenz: 358 Texte, davon 355 deutsch (3 englisch)“), sodass eine Umformulierung der Engine auffällt.
+- **Lauf im Embed:** das Protokoll kennt `run` und `stop` von der Seite und `console`, `run-started` und
+  `run-finished` zurück (`status`: `ok`, `error`, `stopped`, `notstarted` plus Traceback und Laufzeit in `ms`);
+  `ready` meldet die Fähigkeit `run` mit. [run.ts](../src/embed/run.ts) bündelt die Konsole je Zug (Zeilen-Ids,
+  höchstens 200 je Nachricht, letzte Ausgabe vor dem Ergebnis) und blockiert die Nachrichtenreihenfolge nicht,
+  damit ein `stop` auch während eines Laufs ankommt. `useProgram.run()` gibt dafür ein `RunOutcome` zurück;
+  ein gestoppter Lauf zählt dabei nicht mehr als „hat funktioniert“ im Verlauf.
+  [docs/embed.md](embed.md) beschreibt Ablauf, Grenzen (kein `input()` von außen, kein Weltbild) und die
+  Fähigkeiten; [test/embed.py](../test/embed.py) fährt Run, Konsole, Ergebnis, Stop und „kein Programm“ im
+  Browser. [run.test.ts](../src/embed/run.test.ts) deckt Bündelung, Cursor, Doppelstart, Stop und Kürzung ab.
+- **Abdeckung:** neue Unit-Tests für den bis dahin ungetesteten Kern: Zahlen unter dem Cursor beim Live-Regler
+  ([scrub.test.ts](../src/live/scrub.test.ts), inklusive der Grenze, dass `- 3` keinen Regler bekommt),
+  Startdatei-Wahl mit Dialog ([pickEntry.test.ts](../src/ui/pickEntry.test.ts)), Python-String-Literale für
+  Dekorator-Argumente ([pythonString.test.ts](../src/uml/pythonString.test.ts)) und die Bildbibliothek als Daten
+  (eindeutige Ids, Kategorie, Beschriftung in beiden Sprachen, `sizeOf`, `mimeOf`).
