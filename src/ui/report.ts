@@ -14,6 +14,8 @@ export interface ReportInput {
   /** The program's entry file. */
   entry: { path: string; text: string } | null
   lines: readonly ConsoleLine[]
+  /** Doc lines of the installed engine, and how many of them the editor shows in German. */
+  reference?: { total: number; german: number }
 }
 
 const MAX_CODE_LINES = 150
@@ -32,6 +34,9 @@ export function buildReport(r: ReportInput): string {
     `Browser: ${r.userAgent}`,
     `miniworlds: ${r.engine ?? 'nicht geladen'}${r.pinned ? ` (im Projekt festgelegt: ${r.pinned})` : ''}`,
     `Pakete: ${r.packages.length > 0 ? r.packages.join(', ') : '–'}`,
+    ...(r.reference && r.reference.total > 0
+      ? [`Referenz: ${r.reference.total} Texte, davon ${r.reference.german} deutsch${r.reference.total > r.reference.german ? ` (${r.reference.total - r.reference.german} englisch)` : ''}`]
+      : []),
     '',
     `Dateien (${r.files.length}):`,
     ...r.files.slice(0, 80).map((f) => `  ${f}`),

@@ -251,7 +251,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   const history = useHistoryActions(fs, session, historyApi, refresh, !!collab && !collab.readOnly)
   restoreWorkedRef.current = (snapshot) => void history.restoreWorked(snapshot)
   const renameClassDialog = useRenameClass({ fs, session, kind, runner, classModel, metaApi, historyApi, refresh, onRenamed: classView.setPicked })
-  const copyReport = useReport({ fs, session, runner, lang, settings, entries })
+  const copyReport = useReport({ fs, session, runner, lang, settings, entries, apiIndex })
 
   async function switchView(next: 'program' | 'miniworlds') {
     if (next === mode) return

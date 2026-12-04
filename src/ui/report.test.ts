@@ -37,4 +37,10 @@ describe('buildReport', () => {
     expect(text).toContain('zeile 199')
     expect(text).not.toContain('zeile 100')
   })
+  it('says how much of the reference is German, and leaves the line out without a reference', () => {
+    expect(buildReport({ ...base, reference: { total: 358, german: 355 } })).toContain('Referenz: 358 Texte, davon 355 deutsch (3 englisch)')
+    expect(buildReport({ ...base, reference: { total: 20, german: 20 } })).toContain('Referenz: 20 Texte, davon 20 deutsch\n')
+    expect(buildReport(base)).not.toContain('Referenz:')
+    expect(buildReport({ ...base, reference: { total: 0, german: 0 } })).not.toContain('Referenz:')
+  })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyModel } from '../uml/model'
-import { chainOf, engineBaseOf, labelOf, membersOf, parseIndex, parseSignature, snippetFor, translateDoc, usedClassesOf, type ApiIndex } from './apiIndex'
+import { chainOf, docCoverage, engineBaseOf, labelOf, membersOf, parseIndex, parseSignature, snippetFor, translateDoc, usedClassesOf, type ApiIndex } from './apiIndex'
 
 const index: ApiIndex = {
   classes: {
@@ -44,6 +44,24 @@ describe('translateDoc', () => {
   it('leaves English text alone and falls back when a line is unknown', () => {
     expect(translateDoc('Add a costume to the actor.', 'en')).toBe('Add a costume to the actor.')
     expect(translateDoc('Not in the catalog.', 'de')).toBe('Not in the catalog.')
+  })
+  it('counts the doc lines it can show in German, type hint or not', () => {
+    const docs: ApiIndex = {
+      classes: {
+        Actor: {
+          base: null,
+          kind: 'actor',
+          members: [
+            { name: 'add_costume', kind: 'method', signature: '(source)', doc: 'Add a costume to the actor.' },
+            { name: 'x', kind: 'property', doc: 'float: Actor x-position.' },
+            { name: 'name', kind: 'property', doc: 'Not in the catalog.' },
+            { name: 'ghost', kind: 'property', doc: '' },
+          ],
+        },
+      },
+    }
+    expect(docCoverage(docs)).toEqual({ total: 3, german: 2 })
+    expect(docCoverage({ classes: {} })).toEqual({ total: 0, german: 0 })
   })
 })
 

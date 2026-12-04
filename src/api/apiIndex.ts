@@ -43,6 +43,23 @@ export function translateDoc(doc: string, lang: Lang): string {
   return translated ? `${prefix[1]}: ${translated}` : doc
 }
 
+/**
+ * How many of the engine's doc lines have a German line. The rest fall back to English without saying so, which is
+ * fine for a pupil and a blind spot for whoever maintains `docs.de.ts` — the report names the numbers.
+ */
+export function docCoverage(index: ApiIndex): { total: number; german: number } {
+  let total = 0
+  let german = 0
+  for (const info of Object.values(index.classes)) {
+    for (const member of info.members) {
+      if (!member.doc) continue
+      total++
+      if (translateDoc(member.doc, 'de') !== member.doc) german++
+    }
+  }
+  return { total, german }
+}
+
 /** The class and its public bases, nearest first: Circle → Shape → Actor. */
 export function chainOf(index: ApiIndex, name: string): string[] {
   const out: string[] = []

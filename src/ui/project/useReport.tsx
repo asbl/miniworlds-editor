@@ -2,6 +2,7 @@ import { t } from '../../i18n'
 import type { Lang } from '../../i18n'
 import type { Runner } from '../../runtime/runner'
 import type { FileEntry, Fs } from '../../workspace'
+import { docCoverage, type ApiIndex } from '../../api/apiIndex'
 import type { useSettings } from '../useSettings'
 import { openDialog } from '../dialogs'
 import { buildReport } from '../report'
@@ -14,10 +15,12 @@ interface Args {
   lang: Lang
   settings: ReturnType<typeof useSettings>['settings']
   entries: FileEntry[]
+  /** The installed engine's reference, to say how much of it is German (null while it is not loaded). */
+  apiIndex: ApiIndex | null
 }
 
 /** A text the pupil can send to a teacher: versions, files, the start file and the console. */
-export function useReport({ fs, session, runner, lang, settings, entries }: Args) {
+export function useReport({ fs, session, runner, lang, settings, entries, apiIndex }: Args) {
   return async function copyReport() {
     const text = buildReport({
       time: new Date(),
@@ -29,6 +32,7 @@ export function useReport({ fs, session, runner, lang, settings, entries }: Args
       files: entries.filter((e) => e.kind === 'file').map((e) => e.path),
       entry: (await fs.exists(settings.entry)) ? { path: settings.entry, text: await (session ? session.readText(settings.entry) : fs.read(settings.entry)) } : null,
       lines: runner.state.lines,
+      reference: apiIndex ? docCoverage(apiIndex) : undefined,
     })
     try {
       await navigator.clipboard.writeText(text)
