@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: asbl/miniworlds-lti
+          ref: main
           path: lti-service
       - uses: actions/setup-node@v4
         with:
