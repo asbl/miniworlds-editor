@@ -18,7 +18,7 @@ import type { Snapshot } from '../history/history'
 import { useHistory } from '../history/useHistory'
 import { engineTier } from '../packages/versions'
 import type { Runner } from '../runtime/runner'
-import { runtimeConfig, useProgram } from './useProgram'
+import { runtimeConfig, useProgram, type ProgramApi, type RunOutcome } from './useProgram'
 import { useSettings } from './useSettings'
 import { useCatalog } from './hooks'
 import { PackagesDialog } from './PackagesDialog'
@@ -63,6 +63,8 @@ interface Props {
   language: LanguageService
   /** The parent calls this to flush unsaved edits before export, switching projects, etc. */
   registerFlush: (flush: (() => Promise<void>) | null, pending?: () => Record<string, string>) => void
+  /** The page the editor is embedded in runs and stops the program through this (see `src/embed/`). */
+  registerProgram?: (api: ProgramApi | null) => void
   /** Backup with pending editor texts on top of the stored files (used when saving failed). */
   onBackup?: (pending: Record<string, string>) => Promise<void>
   /** The project belongs to a page that embeds the editor: no "saved in the browser" notes. */
@@ -78,7 +80,7 @@ interface Props {
 /** Working together: a safe state every minute, so that what somebody deletes by mistake is not older than that. */
 const COLLAB_HISTORY_MS = 60 * 1000
 
-export function ProjectView({ workspace, projectName, runner, catalog, language, registerFlush, onBackup, pythonSettingsOpen, onClosePythonSettings, embedded = false, collab = null }: Props) {
+export function ProjectView({ workspace, projectName, runner, catalog, language, registerFlush, registerProgram, onBackup, pythonSettingsOpen, onClosePythonSettings, embedded = false, collab = null }: Props) {
   const lang = useLang()
   const { fs } = workspace
   const [entries, setEntries] = useState<FileEntry[]>([])
@@ -317,11 +319,19 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   }
 
   /** Run from the user's own action: on a narrow screen show what happens (the world and the console). */
-  async function runProgram() {
+  async function runProgram(): Promise<RunOutcome> {
     if (narrow) setPane('world')
     await historyApi.record('run') // the state that is about to run: what "it worked a minute ago" refers to
     return program.run()
   }
+
+  // an embedded page may start a run long after this render, so the ref keeps the newest closure
+  const runCurrent = useRef(runProgram)
+  runCurrent.current = runProgram
+  useEffect(() => {
+    registerProgram?.({ run: () => runCurrent.current(), stop: () => program.stop() })
+    return () => registerProgram?.(null)
+  }, [registerProgram, program.stop])
 
   function onKeyDown(event: KeyboardEvent) {
     const mod = event.ctrlKey || event.metaKey

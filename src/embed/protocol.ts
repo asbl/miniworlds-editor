@@ -1,4 +1,5 @@
 import { MAX_ZIP_BYTES, MAX_ZIP_FILES } from '../project/zip'
+import type { ConsoleLine } from '../runtime/runner'
 import { normalizePath } from '../workspace/types'
 
 /**
@@ -6,24 +7,40 @@ import { normalizePath } from '../workspace/types'
  * Every message is an object with `app: 'miniworlds-editor'`, a `type` and optionally an `id` that the answer repeats.
  *
  * page -> editor
- *   load       { files, lang?, mode? }  replace the project (text files as strings, binaries as { base64 })
+ *   load       { files, lang?, mode?, readOnly? } replace the project (text files as strings, binaries as { base64 })
  *   get-files  { id }                          answered with `files`
+ *   run        { id }                          start the program; answered with `run-started` and later `run-finished`
+ *   stop       { id }                          stop it (the run it belongs to ends with `run-finished: stopped`)
  * editor -> page
- *   ready      {}                              the editor listens (sent when it started, before any `load`)
- *   loaded     { id? }                         `load` was applied
- *   files      { id?, files }                  all project files
- *   submit     { files }                       the person pressed "Hand in" (only with `?submit=1`): all project files
- *   change     { paths }                       these files changed (a hint, not the content: fetch with `get-files`; the editor
+ *   ready        {}                            the editor listens (sent when it started, before any `load`)
+ *   loaded       { id? }                       `load` was applied
+ *   files        { id?, files }                all project files
+ *   submit       { files }                     the person pressed "Hand in" (only with `?submit=1`): all project files
+ *   change       { paths }                     these files changed (a hint, not the content: fetch with `get-files`; the editor
  *                                              has not necessarily saved the last keystrokes yet, `get-files` does that first)
- *   error      { id?, message }                a message was refused
+ *   console      { lines }                     the program's output as it comes; the kinds are the editor's own
+ *   run-started  { id? }                       the program runs (not sent when it could not start)
+ *   run-finished { id?, status, error?, ms }   how it ended: `ok`, `error` (traceback in `error`), `stopped`, or
+ *                                              `notstarted` (nothing ran, `error` says why)
+ *   error        { id?, message }              a message was refused
  */
 export const APP = 'miniworlds-editor'
 
 export type FileContent = string | { base64: string }
 
+/** A console line as the page receives it: the editor's own kinds, so the page can leave the tips out. */
+export interface ConsoleEntry {
+  kind: ConsoleLine['kind']
+  text: string
+}
+
+export type RunStatus = 'ok' | 'error' | 'stopped' | 'notstarted'
+
 export type Incoming =
   | { type: 'load'; id?: string; files: Record<string, FileContent>; lang?: 'de' | 'en'; mode?: 'program' | 'miniworlds'; readOnly?: boolean }
   | { type: 'get-files'; id?: string }
+  | { type: 'run'; id?: string }
+  | { type: 'stop'; id?: string }
 
 export type Outgoing =
   | { type: 'ready'; apiVersion?: number; capabilities?: string[] }
@@ -31,6 +48,9 @@ export type Outgoing =
   | { type: 'files'; id?: string; files: Record<string, FileContent> }
   | { type: 'change'; paths: string[] }
   | { type: 'submit'; files: Record<string, FileContent> }
+  | { type: 'console'; lines: ConsoleEntry[] }
+  | { type: 'run-started'; id?: string }
+  | { type: 'run-finished'; id?: string; status: RunStatus; error?: string; ms: number }
   | { type: 'error'; id?: string; message: string }
 
 export class EmbedError extends Error {}
@@ -45,6 +65,8 @@ export function parseIncoming(data: unknown): Incoming | null {
   const m = data as Record<string, unknown>
   if (m.app !== APP) return null
   if (m.type === 'get-files') return { type: 'get-files', id: id(m.id) }
+  if (m.type === 'run') return { type: 'run', id: id(m.id) }
+  if (m.type === 'stop') return { type: 'stop', id: id(m.id) }
   if (m.type !== 'load') return null
   if (typeof m.files !== 'object' || m.files === null || Array.isArray(m.files)) throw new EmbedError('load: "files" must be an object path -> content')
   const entries = Object.entries(m.files as Record<string, unknown>)

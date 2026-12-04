@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { AppConfig } from '../config/appConfig'
 import { LANG_NAMES, LANGS, setLang, t, useLang } from '../i18n'
 import { isLowMemory } from '../config/memory'
@@ -13,6 +13,7 @@ import { DialogHost } from '../ui/dialogs'
 import { Menu } from '../ui/Menu'
 import { createStarterProject } from '../ui/projectOps'
 import { ProjectView } from '../ui/ProjectView'
+import type { ProgramApi } from '../ui/useProgram'
 import { rememberMode } from '../ui/useMode'
 import { MemoryStore, type Workspace } from '../workspace'
 import { EmbedBridge, type BridgeWindow } from './bridge'
@@ -20,6 +21,7 @@ import { collectFiles, replaceFiles } from './files'
 import { observeFs } from './observedFs'
 import type { Incoming } from './protocol'
 import { previewFs } from './previewFs'
+import { RunReporter } from './run'
 
 const PROJECT = 'embed'
 const CHANGE_DELAY_MS = 150 // only coalesces a burst of writes; the message carries paths, not content
@@ -48,8 +50,13 @@ export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, l
   const [revision, setRevision] = useState(0)
   const flush = useRef<(() => Promise<void>) | null>(null)
   const submitNow = useRef<(() => Promise<void>) | null>(null)
+  const programApi = useRef<ProgramApi | null>(null)
+  const bridgeRef = useRef<EmbedBridge | null>(null)
   const [submitted, setSubmitted] = useState(false)
   const canSubmit = new URLSearchParams((win as unknown as { location?: { search: string } } | undefined)?.location?.search ?? location.search).get('submit') === '1'
+  // run, stop and the console belong to the page: the reporter is the only thing that talks about the program
+  const reporter = useMemo(() => new RunReporter(runner, (message) => bridgeRef.current?.send(message), () => programApi.current), [runner])
+  const registerProgram = useCallback((api: ProgramApi | null) => (programApi.current = api), [])
 
   useEffect(() => {
     const store = new MemoryStore()
@@ -58,6 +65,7 @@ export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, l
     let loaded = false
     let disposed = false
     let bridge: EmbedBridge | null = null
+    let unwatch: (() => void) | null = null
 
     void (async () => {
       const raw = await store.open(PROJECT)
@@ -91,6 +99,12 @@ export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, l
           bridge?.send({ type: 'files', id: message.id, files: await collectFiles(raw.fs) })
           return
         }
+        if (message.type === 'run' || message.type === 'stop') {
+          // the run itself is not awaited: a `stop` has to get through while the program runs
+          if (message.type === 'run') await flush.current?.() // the program runs the saved files, like the Run button
+          void (message.type === 'run' ? reporter.run(message.id) : reporter.stop(message.id))
+          return
+        }
         loaded = true
         if (message.lang) setLang(message.lang, false)
         if (message.mode) rememberMode(PROJECT, message.mode)
@@ -106,7 +120,9 @@ export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, l
         bridge?.send({ type: 'submit', files: await collectFiles(raw.fs) })
       }
       const handle = (message: Incoming) => enqueue(() => handleNow(message))
-      bridge = new EmbedBridge(win ?? (window as unknown as BridgeWindow), config.embedOrigins, handle)
+      bridge = new EmbedBridge(win ?? (window as unknown as BridgeWindow), config.embedOrigins, handle, ['read-only-preview', 'run'])
+      bridgeRef.current = bridge
+      unwatch = reporter.watch()
       bridge.start()
       setTimeout(() => {
         if (loaded || disposed) return
@@ -120,10 +136,12 @@ export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, l
 
     return () => {
       disposed = true
+      unwatch?.()
       bridge?.stop()
+      bridgeRef.current = null
       if (changeTimer) clearTimeout(changeTimer)
     }
-  }, [config.embedOrigins, win])
+  }, [config.embedOrigins, reporter, win])
 
   return (
     <div class="shell embed">
@@ -147,7 +165,7 @@ export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, l
         )}
         <Menu label={`🌐 ${LANG_NAMES[lang]} ▾`} title={t('lang.label')} align="right" items={LANGS.map((l) => ({ label: LANG_NAMES[l], checked: l === lang, onSelect: () => setLang(l) }))} />
       </header>
-      {workspace && <ProjectView embedded key={revision} workspace={workspace} projectName={PROJECT} runner={runner} catalog={catalog} language={language} registerFlush={(f) => (flush.current = f)} />}
+      {workspace && <ProjectView embedded key={revision} workspace={workspace} projectName={PROJECT} runner={runner} catalog={catalog} language={language} registerFlush={(f) => (flush.current = f)} registerProgram={registerProgram} />}
       <DialogHost />
       <ContextMenuHost />
     </div>

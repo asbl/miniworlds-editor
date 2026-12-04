@@ -21,6 +21,21 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Wait for the version list, but not for long: offline start must stay quick. */
 const catalogReady = (catalog: Catalog) => Promise.race([catalog.load(), sleep(2500)])
 
+/** How a started program ended; `notstarted` means nothing ran (no start file, unsaved edits, no runtime). */
+export type RunStatus = 'ok' | 'error' | 'stopped' | 'notstarted'
+
+export interface RunOutcome {
+  status: RunStatus
+  /** The traceback, or why the program did not start. */
+  error?: string
+}
+
+/** Run and stop from outside the editor (the embedding page); `run` answers with what happened. */
+export interface ProgramApi {
+  run: () => Promise<RunOutcome>
+  stop: () => Promise<void>
+}
+
 /** Packages come from the project settings and from the project's requirements.txt (read anew each time). */
 export async function runtimeConfig(settings: ProjectSettings, catalog: Catalog, fs: Fs): Promise<RuntimeConfig> {
   // Unpinned projects get the newest known version as an exact number, so a worker is reused instead of re-resolving "latest".
@@ -99,15 +114,16 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
     [fs, session, refresh],
   )
 
-  const run = useCallback(async () => {
-    if (!session || launching) return
+  const run = useCallback(async (): Promise<RunOutcome> => {
+    if (!session || launching) return { status: 'notstarted' }
     setLaunching(true)
     try {
       try {
         await session.saveAll()
       } catch {
-        await infoDialog(t('dialog.error'), t('save.failedRun'))
-        return
+        // explain, but do not wait for the click: an embedding page needs the outcome now, not after a dialog
+        void infoDialog(t('dialog.error'), t('save.failedRun'))
+        return { status: 'notstarted', error: t('save.failedRun') }
       }
       host.current?.clearErrors()
       // the stored settings decide what runs; read them now, never start with stale or default values
@@ -116,8 +132,11 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
       const paths = entries.map((file) => file.path)
       const entry = await pickEntry(fs, paths, fresh.entry, 'run.run')
       if (!entry) {
-        if (!paths.some((path) => path.endsWith('.py'))) await infoDialog(t('dialog.error'), t('run.noEntry', { entry: ENTRY_DEFAULT }))
-        return
+        if (!paths.some((path) => path.endsWith('.py'))) {
+          void infoDialog(t('dialog.error'), t('run.noEntry', { entry: ENTRY_DEFAULT }))
+          return { status: 'notstarted', error: t('run.noEntry', { entry: ENTRY_DEFAULT }) }
+        }
+        return { status: 'notstarted' }
       }
       if (entry !== fresh.entry) await setEntry?.(entry)
       const files: Record<string, Uint8Array> = {}
@@ -135,13 +154,17 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
         const note = errorNote(result.error)
         const restore = await restorePoint?.()
         if (location) await jumpTo(location, note && restore ? { ...note, restore } : note)
-      } else {
-        onWorked?.(sent)
+        return { status: 'error', error: result.error }
       }
+      // a stopped program did not work: remembering it as a working state would be a lie
+      if (result.stopped) return { status: 'stopped' }
+      onWorked?.(sent)
+      return { status: 'ok' }
     } catch (error) {
-      if (!(error instanceof Error && error.message === t('run.cancelled'))) {
-        await infoDialog(t('dialog.error'), t('run.offline', { version: config.current.miniworlds ?? 'latest' }))
-      }
+      if (error instanceof Error && error.message === t('run.cancelled')) return { status: 'stopped' }
+      const reason = t('run.offline', { version: config.current.miniworlds ?? 'latest' })
+      void infoDialog(t('dialog.error'), reason)
+      return { status: 'notstarted', error: reason }
     } finally {
       setLaunching(false)
     }

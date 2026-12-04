@@ -1,7 +1,8 @@
 # Editor in eine andere Seite einbetten (Moodle, Kursseite)
 
-Der Editor lässt sich per `<iframe>` einbetten. Die Seite lädt ein Projekt hinein, bekommt Änderungen gemeldet und kann
-die Dateien jederzeit abholen, z. B. um sie in Moodle als Abgabe zu speichern.
+Der Editor lässt sich per `<iframe>` einbetten. Die Seite lädt ein Projekt hinein, bekommt Änderungen gemeldet, kann
+die Dateien jederzeit abholen (z. B. um sie in Moodle als Abgabe zu speichern) und das Programm starten und stoppen,
+während Konsole und Ergebnis bei ihr ankommen.
 
 **Einbetten ist freigabepflichtig:** Der Editor bedient nur Seiten, die in `config.json` unter `embedOrigins` stehen (siehe „Sicherheit“). Ohne Eintrag ignoriert er alle Nachrichten.
 
@@ -18,6 +19,8 @@ die Dateien jederzeit abholen, z. B. um sie in Moodle als Abgabe zu speichern.
     if (m.type === 'ready') send({ type: 'load', id: 'start', files: { 'main.py': 'print("Hallo")\n' } })
     if (m.type === 'change') console.log('geändert:', m.paths)
     if (m.type === 'files') console.log('Abgabe', m.files)
+    if (m.type === 'console') console.log(m.lines.map((line) => line.text).join('\n'))
+    if (m.type === 'run-finished') console.log('fertig:', m.status, m.error ?? '')
   })
 </script>
 ```
@@ -32,19 +35,25 @@ Jede Nachricht ist ein Objekt mit `app: 'miniworlds-editor'` und `type`. Ein opt
 |---|---|---|
 | `load` | `files`, `lang?` (`'de'`/`'en'`), `mode?` (`'program'`/`'miniworlds'`), `readOnly?` | Ersetzt das ganze Projekt. `files` ist `{ Pfad: Inhalt }`; Textdateien als String, Binärdateien (Bilder) als `{ base64: '…' }`. Dateien, die nicht mitgeschickt werden, verschwinden. |
 | `get-files` | – | Antwortet mit `files`; ungespeicherte Eingaben werden vorher übernommen. |
+| `run` | – | Startet das Programm wie der Startknopf (ungespeicherte Eingaben werden vorher gespeichert, die Startdatei wird wie gewohnt gewählt). Antwort: `run-started` und später `run-finished`. |
+| `stop` | – | Stoppt das laufende Programm; der zugehörige Lauf endet mit `run-finished` und `status: 'stopped'`. |
 
 `load` ist alles oder nichts: Wird eine Datei abgelehnt (Pfad, Größe, ungültiges Base64), bleibt das bisherige Projekt unverändert. Nachrichten werden nacheinander abgearbeitet.
+`run` blockiert diese Reihenfolge nicht: ein `stop` kommt auch während eines laufenden Programms an.
 
 **Editor → Seite**
 
 | `type` | Felder | Bedeutung |
 |---|---|---|
-| `ready` | `apiVersion`, `capabilities` | Der Editor hört zu (kommt einmal beim Start). Erst danach `load` senden. Meldet `apiVersion: 1` und `capabilities: ["read-only-preview"]`, damit die Seite einen zu alten Editor abweisen kann. |
+| `ready` | `apiVersion`, `capabilities` | Der Editor hört zu (kommt einmal beim Start). Erst danach `load` senden. Meldet `apiVersion: 1` und `capabilities: ["read-only-preview", "run"]`, damit die Seite einen zu alten Editor abweisen kann (`run` fehlt dort). |
 | `loaded` | `id?` | `load` wurde angewendet. |
 | `files` | `id?`, `files` | Alle Projektdateien (Antwort auf `get-files`). |
 | `submit` | `files` | Die Person hat „Abgeben“ gedrückt (der Knopf erscheint nur mit `?embed=1&submit=1`). Enthält alle Projektdateien wie `files`; ungespeicherte Eingaben sind vorher übernommen. Die Seite speichert sie, z. B. als Moodle-Abgabe. |
 | `change` | `paths` | Diese Dateien haben sich geändert. Nur ein Hinweis ohne Inhalt: vor dem Abgeben oder Wegnavigieren immer `get-files` aufrufen. Das übernimmt auch Eingaben, die noch nicht gespeichert sind. |
-| `error` | `id?`, `message` | Eine Nachricht wurde abgelehnt (ungültiger Pfad, zu viele oder zu große Dateien, …). |
+| `console` | `lines` | Programmausgabe, so wie sie kommt: `[{ kind, text }]`, `kind` ist `stdout`, `stderr`, `system`, `input` oder `hint` (Tipp des Editors). Kommt in Bündeln (bis 200 Zeilen), nicht pro Zeile; die letzte Ausgabe steht vor `run-finished`. |
+| `run-started` | `id?` | Das Programm läuft wirklich. Kommt nicht, wenn es nicht starten konnte (dann nur `run-finished` mit `notstarted`). |
+| `run-finished` | `id?`, `status`, `error?`, `ms` | Wie der Lauf endete: `ok`, `error` (Traceback in `error`, gekürzt auf 4000 Zeichen), `stopped` oder `notstarted` (nichts lief, `error` sagt warum). `ms` ist die Laufzeit. `id` ist die der `run`-Nachricht. |
+| `error` | `id?`, `message` | Eine Nachricht wurde abgelehnt (ungültiger Pfad, zu viele oder zu große Dateien, zweiter `run` während eines Laufs, …). |
 
 Grenzen wie beim ZIP-Import: höchstens 5000 Dateien und 150 MB; Pfade ohne `..`. Das Projekt hat keinen Namen und keine Projektverwaltung;
 ohne `load` startet der Editor nach 1,5 s mit einem leeren Startprojekt (so funktioniert die URL auch allein).
@@ -75,9 +84,23 @@ Auch ohne iframe lässt sich eine Aufgabe über die Adresse öffnen, z. B. als L
 
 Derselbe Link öffnet das schon angelegte Projekt wieder, statt eine Kopie zu machen. Die Parameter verschwinden danach aus der Adresszeile. Nur `http(s)`-Adressen werden angenommen.
 
+## Lauf starten und Ergebnis abholen
+
+Der übliche Ablauf einer Aufgabe, die die Seite selbst bewertet:
+
+1. `load` mit dem Projekt, dann auf `loaded` warten.
+2. `run` mit einer eigenen `id` senden (z. B. `Prüfung 1`).
+3. `run-started` abwarten — ab hier läuft das Programm. Kommt es nicht (kein Python im Projekt, keine Startdatei), kommt gleich `run-finished` mit `notstarted` und `error`.
+4. `console` mitlesen, `kind: 'stderr'` zeigt einen Fehler, `hint` ist der Erklär-Tipp des Editors.
+5. `run-finished` abwarten: `ok` ist ein sauber beendetes Programm, `error` bringt den Traceback, `stopped` heißt abgebrochen (durch `stop` oder die Person im Editor).
+6. Bei Bedarf `get-files` — das Programm kann Dateien geschrieben haben.
+
+Ein Programm, das auf `input()` wartet, wartet auf die Person im Editor (das Eingabefeld steht in der Konsole des iframes); die Seite kann die Zeile nicht schicken.
+Nach `run` beginnt die Konsole nicht von vorn: sie sammelt weiter, damit nichts verloren geht. Für eine leere Konsole je Aufgabe den ersten `console`-Eintrag nach `run-started` als Beginn lesen.
+
 ## Nicht enthalten (Stand jetzt)
 
-Lauf starten/stoppen von außen, Laufergebnis und Konsole als Nachricht, Aufgabenvorlagen aus der Seite (außer per `load`). Sie lassen sich in
+Antworten auf `input()` von außen, die Welt als Bild, Aufgabenvorlagen aus der Seite (außer per `load`). Sie lassen sich in
 `src/embed/` ergänzen; Protokoll und Prüfung liegen in `protocol.ts`.
 
 

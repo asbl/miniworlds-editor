@@ -14,8 +14,11 @@ describe('embed protocol', () => {
     expect(parseIncoming({ type: 'load', files: {} })).toBeNull() // other scripts post messages too
     expect(parseIncoming(msg({ type: 'unknown' }))).toBeNull()
   })
-  it('reads load and get-files', () => {
+  it('reads load, get-files, run and stop', () => {
     expect(parseIncoming(msg({ type: 'get-files', id: 'a' }))).toEqual({ type: 'get-files', id: 'a' })
+    expect(parseIncoming(msg({ type: 'run', id: 'r' }))).toEqual({ type: 'run', id: 'r' })
+    expect(parseIncoming(msg({ type: 'stop' }))).toEqual({ type: 'stop', id: undefined })
+    expect(parseIncoming(msg({ type: 'run', id: 'x'.repeat(101) }))).toEqual({ type: 'run', id: undefined }) // an id echoes back, it is not a payload
     expect(parseIncoming(msg({ type: 'load', files: { 'main.py': 'x', './classes//A.py': 'y', 'images/a.png': { base64: 'AA==' } }, lang: 'en', mode: 'miniworlds' }))).toEqual({
       type: 'load',
       id: undefined,
@@ -71,6 +74,23 @@ describe('EmbedBridge', () => {
     expect(got).toEqual([{ type: 'get-files', id: '1' }])
     bridge.send({ type: 'change', paths: ['main.py'] })
     expect(win.sent.at(-1)).toMatchObject({ origin: 'https://moodle.example' }) // answers go to the asker, never to "*"
+  })
+  it('names the capabilities the page can rely on', () => {
+    const win = new FakeWindow()
+    new EmbedBridge(win, null, () => {}, ['read-only-preview', 'run']).start()
+    expect(win.sent[0]?.message).toMatchObject({ type: 'ready', apiVersion: 1, capabilities: ['read-only-preview', 'run'] })
+  })
+  it('hands the run messages to the editor and the console back to the page', async () => {
+    const win = new FakeWindow()
+    const got: Incoming[] = []
+    const bridge = new EmbedBridge(win, null, (m) => void got.push(m))
+    bridge.start()
+    win.deliver(msg({ type: 'run', id: 'r1' }))
+    win.deliver(msg({ type: 'stop', id: 'r2' }))
+    await tick()
+    expect(got).toEqual([{ type: 'run', id: 'r1' }, { type: 'stop', id: 'r2' }])
+    bridge.send({ type: 'console', lines: [{ kind: 'stdout', text: 'hallo' }] })
+    expect(win.sent.at(-1)?.message).toEqual({ app: APP, type: 'console', lines: [{ kind: 'stdout', text: 'hallo' }] })
   })
   it('holds back data until the page has spoken', () => {
     const win = new FakeWindow()
