@@ -147,8 +147,10 @@ langfristige Code stünde in der Browserchronik).
 - Protokollierung: nur Fehlerklasse und gehashter `iss`; Zugriffe nach 24 h weg. Eine Prüfung „keine
   IP, kein `sub`, kein Name im Zugriffsprotokoll“ gehört in die Abnahme.
 - Offen zur Entscheidung (bewusst nicht vorweggenommen): ID-Nummer vs. Moodle-Subplugin (Stufe 1);
-  ob Pseudonyme je Schuljahr oder je Aktivität gesalzen werden; ob der Dienst in den Cross-Repo-
-  Kompatibilitätstest aufgenommen wird (`scripts/check_compatibility.py`).
+  ob Pseudonyme je Schuljahr oder je Aktivität gesalzen werden.
+- **Entschieden:** Der Dienst ist in den Cross-Repo-Kompatibilitätstest aufgenommen — eigenes Manifest
+  `app/compatibility.json` (serviert unter `/compatibility.json`), geprüft via
+  `scripts/check_compatibility.py --lti …` gegen das Backend (braucht die Funktion `lti-bind`).
 
 ## 8. Empfehlung
 

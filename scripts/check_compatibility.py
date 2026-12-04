@@ -21,11 +21,17 @@ def span(value):
     return low, high
 
 
-def check(frontend, backend):
+def check(frontend, backend, lti=None):
     if frontend.get("component") != "miniworlds-editor" or backend.get("component") != "miniworlds-editor-backend":
         raise ValueError("Wrong component manifest")
+    if lti is not None and lti.get("component") != "miniworlds-lti":
+        raise ValueError("Wrong LTI manifest")
+    pairs = [(frontend, backend, "backend_api", "Backend"), (backend, frontend, "frontend_api", "Frontend")]
+    if lti is not None:
+        # Der LTI-Dienst spricht nur das Backend an (Zusicherung via LTI_BRIDGE_SECRET), nie den Editor direkt.
+        pairs.append((lti, backend, "backend_api", "Backend (für LTI-Dienst)"))
     problems = []
-    for consumer, provider, key, name in [(frontend, backend, "backend_api", "Backend"), (backend, frontend, "frontend_api", "Frontend")]:
+    for consumer, provider, key, name in pairs:
         wanted, offered = span(consumer["requires"][key]), span(provider["api"])
         if max(wanted[0], offered[0]) > min(wanted[1], offered[1]):
             action = "aktualisieren" if offered[1] < wanted[0] else "kompatible Version verwenden oder die Gegenstelle aktualisieren"
@@ -40,11 +46,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--frontend", required=True, help="manifest file or deployed /compatibility.json URL")
     parser.add_argument("--backend", required=True, help="manifest file or deployed /api/compatibility URL")
+    parser.add_argument("--lti", default=None, help="optional: manifest of the LTI service (file or deployed /compatibility.json URL)")
     args = parser.parse_args()
     try:
         frontend, backend = load(args.frontend), load(args.backend)
-        problems = check(frontend, backend)
+        lti = load(args.lti) if args.lti else None
+        problems = check(frontend, backend, lti)
         result = {"compatible": not problems, "frontend": frontend.get("revision", frontend["version"]), "backend": backend.get("revision", backend["version"]), "actions": problems}
+        if lti is not None:
+            result["lti"] = lti.get("revision", lti["version"])
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 1 if problems else 0
     except (ValueError, KeyError, TypeError, OSError) as error:
