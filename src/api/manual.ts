@@ -101,9 +101,12 @@ export function parseTopicIndex(json: string): AnchorIndex | null {
   try {
     const raw = JSON.parse(json) as unknown
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-    const topics: AnchorIndex = {}
+    const topics: AnchorIndex = Object.create(null)
     for (const [topic, target] of Object.entries(raw as Record<string, unknown>)) {
-      if (typeof target === 'string' && /^[\w/-]+\.html#[\w-]+$/.test(target)) topics[topic] = target
+      if (/^[\w-]+$/.test(topic) && typeof target === 'string' &&
+          /^(?:[\w-]+\/)*[\w-]+\.html#[\w-]+$/.test(target) && target.endsWith(`#${topic}`)) {
+        topics[topic] = target
+      }
     }
     return Object.keys(topics).length > 0 ? topics : null
   } catch {
@@ -116,7 +119,7 @@ export function parseTopicIndex(json: string): AnchorIndex | null {
  * when the index has no such section.
  */
 export function helpHref(topics: AnchorIndex | null, topic: string | null | undefined, lang: Lang = 'de'): string | null {
-  if (!topics || !topic) return null
+  if (!topics || !topic || !Object.hasOwn(topics, topic)) return null
   const target = topics[topic]
   return target ? `${MANUAL_BASE[lang]}${target}` : null
 }

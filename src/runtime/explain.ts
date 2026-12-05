@@ -58,6 +58,8 @@ export function topicOf(trace: string): string | null {
     case 'PermissionError':
     case 'UnicodeDecodeError':
       return 'error-file'
+    case 'error': // pygame.error
+      return missingFile(error.message) ? 'error-file' : null
     case 'EOFError':
       return 'error-input'
     case 'ValueError':
@@ -69,6 +71,11 @@ export function topicOf(trace: string): string | null {
     default:
       return null
   }
+}
+
+function missingFile(message: string): string | undefined {
+  return /No such file or directory: '(.+)'/.exec(message)?.[1] ??
+    /No file '(.+?)' found/.exec(message)?.[1]
 }
 
 function explainKnown(trace: string, lang?: Lang): Explanation | null {
@@ -139,9 +146,11 @@ function explainKnown(trace: string, lang?: Lang): Explanation | null {
       if ((m = /^cannot import name '(\w+)' from '([\w.]+)'/.exec(plain))) return say('explain.import', { name: m[1] as string, module: m[2] as string })
       break
     case 'FileNotFoundError':
-    case 'error': // pygame.error
-      if ((m = /No such file or directory: '(.+)'/.exec(plain)) || (m = /No file '(.+?)' found/.exec(plain))) return say('explain.file', { file: m[1] as string })
+    case 'error': { // pygame.error
+      const file = missingFile(plain)
+      if (file) return say('explain.file', { file })
       break
+    }
     case 'RecursionError':
       return say('explain.recursion')
     case 'IndentationError':

@@ -182,7 +182,7 @@ export const en: Record<keyof typeof de, string> = {
   'run.state.stopping': 'Stopping …',
   'run.hint': 'Hint:',
   'run.hintManual': 'Read it in the manual',
-  'run.hintManualTitle': 'Read this error message up in the manual',
+  'run.hintManualTitle': 'Read about this error in the manual',
   'run.silentAudio': 'Note: your program uses sound. The editor does not play audio yet; the program keeps running.',
   'run.noEntry': 'The start file "{entry}" is missing.',
   'run.entry.title': 'Choose the start file',

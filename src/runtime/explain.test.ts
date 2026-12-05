@@ -120,6 +120,7 @@ describe('topicOf', () => {
     expect(topicOf(tb('ZeroDivisionError: division by zero'))).toBe('error-zero')
     expect(topicOf(tb('RecursionError: maximum recursion depth exceeded'))).toBe('error-recursion')
     expect(topicOf(tb("FileNotFoundError: [Errno 2] No such file or directory: 'images/x.png'"))).toBe('error-file')
+    expect(topicOf(tb("pygame.error: No file 'images/x.png' found in working directory '/project'."))).toBe('error-file')
     expect(topicOf(tb('EOFError: EOF when reading a line'))).toBe('error-input')
     expect(topicOf(tb("ValueError: invalid literal for int() with base 10: 'drei'"))).toBe('error-value')
     expect(topicOf(tb('AssertionError'))).toBe('error-assert')
@@ -131,6 +132,7 @@ describe('topicOf', () => {
   })
   it('says nothing for an error the manual does not cover', () => {
     expect(topicOf(tb('RuntimeError: etwas Eigenes'))).toBeNull()
+    expect(topicOf(tb('pygame.error: video system not initialized'))).toBeNull()
     expect(topicOf('nur Text')).toBeNull()
   })
 })

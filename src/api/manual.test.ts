@@ -98,8 +98,10 @@ const topics = {
 describe('parseTopicIndex', () => {
   it('reads the published topic map', () => expect(parseTopicIndex(JSON.stringify(topics))).toEqual(topics))
   it('drops entries that do not point at a section', () => {
-    expect(parseTopicIndex(JSON.stringify({ a: 'tutorial/errors.html', b: 'tutorial/errors.html#a', c: 'https://x/y.html#a' })))
-      .toEqual({ b: 'tutorial/errors.html#a' })
+    expect(parseTopicIndex(JSON.stringify({
+      a: 'tutorial/errors.html', b: 'tutorial/errors.html#b', c: 'https://x/y.html#c',
+      d: 'tutorial/errors.html#different', e: '//x/y.html#e',
+    }))).toEqual({ b: 'tutorial/errors.html#b' })
   })
   it('leaves the dotted engine anchors to the anchor index', () => {
     // both files are maps of string to string; a topic fragment is a slug, an autodoc id has dots
@@ -121,6 +123,7 @@ describe('helpHref', () => {
   it('returns null instead of a dead link', () => {
     expect(helpHref(null, 'error-name')).toBeNull()
     expect(helpHref(topics, 'error-nope')).toBeNull()
+    expect(helpHref(topics, 'constructor')).toBeNull()
     expect(helpHref(topics, null)).toBeNull()
     expect(helpHref(topics, undefined)).toBeNull()
   })
