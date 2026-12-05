@@ -68,13 +68,20 @@ describe('explainError (English)', () => {
 
 describe('errorNote', () => {
   const trace = 'Traceback (most recent call last):\n  File "/project/main.py", line 3, in <module>\n    print(nme)\nNameError: name \'nme\' is not defined'
-  it('names the exception and carries the tip', () => {
+  it('gives the error a plain-language title and carries the tip', () => {
     const note = errorNote(trace, 'en')
-    expect(note?.title).toBe("NameError: name 'nme' is not defined")
+    expect(note?.title).toBe('Unknown name')
     expect(note?.tip).toBe(explainError(trace, 'en'))
     expect(note?.tip).toBeTruthy()
+    expect(errorNote(trace, 'de')?.title).toBe('Name unbekannt')
   })
-  it('has no tip for an error without advice, but still the title', () => {
+  it('takes the title from the rule table when the known cases do not match', () => {
+    const len = "Traceback (most recent call last):\n  File \"/project/main.py\", line 3, in <module>\nTypeError: object of type 'int' has no len()"
+    expect(errorNote(len, 'de')?.title).toBe('len() auf falschem Typ')
+    expect(errorNote(len, 'en')?.title).toBe('len() on wrong type')
+    expect(errorNote(len, 'de')?.tip).toBeTruthy()
+  })
+  it('has no tip for an error without advice, but still the raw title', () => {
     const note = errorNote('Traceback (most recent call last):\nMyOwnError: something', 'en')
     expect(note).toEqual({ title: 'MyOwnError: something', tip: null })
   })

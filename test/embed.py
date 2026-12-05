@@ -92,6 +92,29 @@ with sync_playwright() as p:
     check("world boots in the embed", eventually(lambda: "Ready" in frame.locator(".world-status").inner_text(), 150000))
     frame.locator(".toolbar .run").click()
     check("program runs in the embed", eventually(lambda: "2" in frame.locator(".console-lines").inner_text(), 150000))
+
+    # the page drives the program itself: run, console, result, stop
+    page.evaluate("send({ type: 'load', id: 'l4', lang: 'en', files: { 'main.py': 'print(\"hallo welt\")\\n' } })")
+    check("project for the page-driven run", eventually(lambda: any(m.get("id") == "l4" for m in messages(page, "loaded")), 10000))
+    page.evaluate("send({ type: 'run', id: 'run1' })")
+    check("the page can start the program", eventually(lambda: any(m.get("id") == "run1" for m in messages(page, "run-started")), 90000), str(messages(page)))
+    check("the console reaches the page", eventually(lambda: any("hallo welt" in line["text"] for m in messages(page, "console") for line in m["lines"]), 30000))
+    check("the result says how it ended", eventually(lambda: any(m.get("id") == "run1" and m.get("status") == "ok" and isinstance(m.get("ms"), int) for m in messages(page, "run-finished")), 30000))
+    check("console and result carry the editor's kinds", any(line["kind"] == "stdout" for m in messages(page, "console") for line in m["lines"]))
+
+    page.evaluate("send({ type: 'load', id: 'l5', lang: 'en', files: { 'main.py': 'import time\\ntime.sleep(120)\\n' } })")
+    check("project for the stop test", eventually(lambda: any(m.get("id") == "l5" for m in messages(page, "loaded")), 10000))
+    page.evaluate("send({ type: 'run', id: 'run2' })")
+    check("the long program reports that it runs", eventually(lambda: any(m.get("id") == "run2" for m in messages(page, "run-started")), 90000))
+    page.evaluate("send({ type: 'stop', id: 'run2' })")
+    check("stop ends the run the page started", eventually(lambda: any(m.get("id") == "run2" and m.get("status") == "stopped" for m in messages(page, "run-finished")), 30000))
+
+    page.evaluate("send({ type: 'load', id: 'l6', lang: 'en', files: { 'notes.txt': 'nur text' } })")
+    check("project without a program", eventually(lambda: any(m.get("id") == "l6" for m in messages(page, "loaded")), 10000))
+    page.evaluate("send({ type: 'run', id: 'run3' })")
+    check("a project without a program says so instead of running", eventually(
+        lambda: any(m.get("id") == "run3" and m.get("status") == "notstarted" and m.get("error") for m in messages(page, "run-finished")), 20000))
+    check("no run-started for a program that cannot run", not any(m.get("id") == "run3" for m in messages(page, "run-started")))
     page.close()
 
     # ---- the "Hand in" button (only with ?submit=1) sends all files to the page

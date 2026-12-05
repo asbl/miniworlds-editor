@@ -13,6 +13,7 @@ npm run build:offline  # zusätzlich miniworlds-Wheels + Versionsliste spiegeln 
 npm run electron:install   # einmalig: Electron in electron/ installieren
 npm run electron:dev       # Offline-Build bauen und Desktop-Fenster öffnen
 npm run electron:pack      # Installer für Windows/macOS/Linux nach dist-electron/
+npm run api-docs           # deutsche Referenztexte aus einem miniworlds-Checkout neu erzeugen (--check prüft)
 ```
 
 Weiterführend: [Veröffentlichen, Offline, config.json](docs/deploy.md) · [Offline-Desktop-App](docs/electron.md) · [Einbetten in Moodle per postMessage](docs/embed.md) · [Start aus Moodle per LTI 1.3](docs/lti.md) · [Gemeinsam arbeiten (Relay)](docs/collab.md).
