@@ -108,8 +108,22 @@ with sync_playwright() as p:
     ctx = browser.new_context(locale="de-DE", viewport={"width": 1300, "height": 800})
     page = ctx.new_page()
     errors = []
+    hard_stopping = False
+
+    def collect_console_error(message):
+        if message.type != "error":
+            return
+        # Firefox reports a console diagnostic when the busy Pyodide worker is terminated.
+        if BROWSER == "firefox" and hard_stopping and re.fullmatch(
+            r'\[JavaScript Error: "uncaught exception: undefined" '
+            r'\{file: "https://cdn\.jsdelivr\.net/pyodide/v[^"/]+/full/pyodide\.asm\.js" line: \d+\}\]',
+            message.text,
+        ):
+            return
+        errors.append(message.text)
+
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("console", collect_console_error)
     page.add_init_script(FILES_FIRST)
     page.goto(URL)
     page.wait_for_selector(".cm-content")
@@ -247,8 +261,10 @@ with sync_playwright() as p:
     run(page)
     check("endless loop runs", eventually(lambda: "Läuft" in status(page), 20000))
     page.wait_for_timeout(500)
+    hard_stopping = True
     page.click(".toolbar .run.stop")
     check("hard stop explained", eventually(lambda: "hart beendet" in console(page), 8000), console(page)[-200:])
+    hard_stopping = False
     set_main(page, 'print("wieder da")\n')
     run(page)
     check("runs again after hard stop (re-boot)", eventually(lambda: "wieder da" in console(page), 90000), console(page)[-200:])
