@@ -50,6 +50,16 @@ unbekannte Fehler behalten den Roh-Titel (`MyOwnError: something`).
 6. **Browsertests lokal nicht gelaufen**: `test/help.py` (Fehlerkarte, Fix-Button, „letzter Stand“) braucht Netz
    für Pyodide; die CI führt sie aus. Unit-seitig sind Titel/Tipp/Fix abgedeckt.
 
+## CI-Folgefixes auf diesem Branch (nach dem ersten PR-Lauf)
+
+- `test/layout.py` prüfte bisher, dass die Karte das rohe `AttributeError` nennt — angepasst auf den
+  deutschsprachigen Titel („Attribut existiert nicht“) plus Tippfehler-Name im Tipp.
+- `src/ui/useProgram.ts`: ein vom Nutzer gestoppter Lauf ohne Fehler markiert wieder den Stand als
+  „der lief“ (`onWorked`), damit die Wiederherstellen-Schaltfläche erscheint — `test/help.py` erwartet
+  das. Das `RunOutcome` für die Einbettungsseite bleibt `stopped`.
+- Flaky ohne Befund: `test/share.py` (Pad-Tap, 8-s-Timeout) und `test/a11y.py` (dunkler Signatur-Tooltip)
+  schlugen in einzelnen Läufen fehl, in anderen nicht; Inhaltlich nichts mit diesem Change zu tun.
+
 ## Hygiene-Hinweis
 
 Im Arbeitsbaum lagen während des Audits uncommittete Änderungen, die **nicht** zu diesem Change gehören
