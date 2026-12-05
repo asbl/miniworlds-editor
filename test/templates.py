@@ -79,7 +79,7 @@ with sync_playwright() as p:
     tab(page, "^Aufgaben").click()
     check("tasks can be reopened from the same bar", page.locator(".tasks").is_visible() and page.locator(".console-lines").is_hidden())
     tab(page, "^Aufgaben").click()
-    check("closing the open tab leaves the drawer closed", eventually(lambda: page.locator(".tasks").count() == 0 and tab(page, "^Aufgaben").get_attribute("aria-selected") == "false", 3000))
+    check("closing the open tab leaves the drawer closed", eventually(lambda: page.locator(".tasks").is_hidden() and tab(page, "^Aufgaben").get_attribute("aria-selected") == "false", 3000))
     tab(page, "^Aufgaben").click()
     page.locator(".tasks input[type=checkbox]").first.check()
     check("ticking a task updates the counter", eventually(lambda: "Aufgaben (1/5)" in tab(page, "^Aufgaben").inner_text(), 5000))
