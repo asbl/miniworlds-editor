@@ -1,4 +1,4 @@
-"""Browser test of how the experiment mode is offered: labelled mode switch, hint card with start button, memory, narrow screens, English.
+"""Browser test of how the experiment mode is offered: labelled mode switch, hint card with start button, the note on a world that starts paused, memory, narrow screens, English.
 
 Needs `npm run build && npx vite preview --port 4173`, Python with Playwright.
 Usage:  python test/experiment.py [chromium|firefox]
@@ -58,10 +58,29 @@ with sync_playwright() as p:
     check("hint card is shown in program mode", hint(page).is_visible())
     check("hint explains the mode", "pausiert" in hint(page).inner_text(), hint(page).inner_text())
 
+    # --- the class list says where a figure can be placed, and takes the first step (the diagram waits for Python)
+    page.get_by_role("tab", name="Klassen").click()
+    row = page.locator(".uml-world-hint")
+    check("without a world the class list says where to start one", eventually(lambda: row.count() == 1, 240000), "no hint after the diagram loaded")
+    check("the row names the mode and the run", all(part in row.inner_text() for part in ("Experimentieren", "▷")), row.inner_text())
+    row.get_by_role("button", name="Experimentieren starten").click()
+    check("its button switches to the experiment mode", eventually(lambda: switch.get_by_role("button", name="Experimentieren", exact=True).get_attribute("aria-pressed") == "true", 8000))
+    check("in the experiment mode the row only asks for the run", eventually(lambda: row.get_by_role("button").count() == 0, 8000), row.inner_text())
+    page.get_by_role("tab", name="Dateien").click()
+    page.locator(".mode-switch").get_by_role("button", name="Programm").click()
+    check("back in program mode the hint card is there", eventually(lambda: hint(page).is_visible(), 8000))
+
     hint(page).get_by_role("button", name="Experimentieren starten").click()
     check("hint button switches to the experiment mode", eventually(lambda: switch.get_by_role("button", name="Experimentieren", exact=True).get_attribute("aria-pressed") == "true"))
     check("hint card disappears in experiment mode", eventually(lambda: hint(page).count() == 0))
-    check("experiment option (auto reload) appears beside the world", eventually(lambda: page.locator(".world-mode input[type=checkbox]").count() == 1))
+    page.locator(".world-head .menu-button").click()
+    menu = page.locator(".menu-items")
+    check("the world menu offers the auto reload choice", eventually(lambda: menu.get_by_role("menuitemcheckbox", name="Bei Änderungen neu starten").count() == 1, 5000), menu.inner_text())
+    menu.get_by_role("menuitemcheckbox", name="Bei Änderungen neu starten").click()
+    check("switching it off is remembered", page.evaluate("localStorage.getItem('miniworlds-editor.autoreload')") == "off")
+    page.locator(".world-head .menu-button").click()
+    page.locator(".menu-items").get_by_role("menuitemcheckbox", name="Bei Änderungen neu starten").click()
+    check("and on again", page.evaluate("localStorage.getItem('miniworlds-editor.autoreload')") == "on")
 
     page.reload()
     page.wait_for_selector(".cm-content")
@@ -99,6 +118,7 @@ with sync_playwright() as p:
     # --- a new visit starts in the default mode again, even after experimenting before
     page = open_page(browser, "de-DE")
     check("a fresh visit defaults to program mode", page.locator(".mode-switch").get_by_role("button", name="Programm").get_attribute("aria-pressed") == "true")
+    check("the offer comes back in a new tab", eventually(lambda: hint(page).is_visible()))
     page.context.close()
 
     # --- an engine too old for the experiment mode: no offer, button disabled and explained
@@ -126,6 +146,53 @@ with sync_playwright() as p:
     check("no horizontal page scroll", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
     hint(page).get_by_role("button", name="Experimentieren starten").click()
     check("hint button works on a phone", eventually(lambda: hint(page).count() == 0))
+    page.context.close()
+
+    # --- a finger on a small screen: every bar keeps one row, so the world gets the height
+    touch = browser.new_context(locale="de-DE", viewport={"width": 390, "height": 613}, has_touch=True)
+    page = touch.new_page()
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.add_init_script(PREP)
+    page.goto(URL)
+    page.wait_for_selector(".cm-content")
+    page.locator(".pane-tabs").get_by_role("tab", name="Welt").click()
+    tabs = page.locator(".world-tabs").bounding_box()
+    check("the drawer's tabs stay in one row under a finger", tabs["height"] < 60, tabs)
+    check("the phone needs no sideways scrolling", page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+    touch.close()
+
+    # --- the world starts paused: the panel says so, where the run is started, and offers the way on
+    page = open_page(browser, "de-DE", errors=errors)
+    page.locator(".mode-switch").get_by_role("button", name="Experimentieren", exact=True).click()
+    page.locator(".toolbar .run").click()
+    paused = page.locator(".world-paused-hint")
+    check("a paused world is announced beside its controls", eventually(lambda: paused.is_visible(), 180000))
+    check("the status line says the world is paused", page.locator(".world-status").inner_text().startswith("Pausiert") and "Läuft" not in page.locator(".world-status").inner_text(), page.locator(".world-status").inner_text())
+    check("one actor is counted in the singular", "1 Figur" in page.locator(".mw-info").inner_text() and "1 Figuren" not in page.locator(".mw-info").inner_text(), page.locator(".mw-info").inner_text())
+    check("the note names the reason and the button", all(s in paused.inner_text() for s in ("pausiert", "Weiter")), paused.inner_text())
+    check("its tooltip explains the mode", "Experimentieren" in (paused.locator(".world-paused-text").get_attribute("title") or ""), paused.locator(".world-paused-text").get_attribute("title") or "")
+    page.locator(".mw-controls").get_by_role("button", name="Weiter").click()
+    check("Continue moves the world and takes the note away", eventually(lambda: paused.count() == 0, 30000))
+    check("the status line drops the pause", eventually(lambda: "Pausiert" not in page.locator(".world-status").inner_text()))
+
+    # --- a new run pauses again, and the note leads back to the program mode
+    page.locator(".toolbar .run").click()  # stop
+    page.locator(".toolbar .run").click()  # start again
+    check("the note comes back with the next run", eventually(lambda: paused.is_visible(), 120000))
+    paused.get_by_role("button", name="Zum Programm-Modus").click()
+    check("the note leads back to the program mode",
+          eventually(lambda: page.locator(".mode-switch").get_by_role("button", name="Programm", exact=True).get_attribute("aria-pressed") == "true"))
+
+    # --- an X in the corner closes the note, and this tab keeps it closed
+    page.locator(".mode-switch").get_by_role("button", name="Experimentieren", exact=True).click()
+    page.locator(".toolbar .run").click()
+    check("the note is back for the next run", eventually(lambda: paused.is_visible(), 120000))
+    paused.get_by_role("button", name="Hinweis ausblenden").click()
+    check("the X closes the note", eventually(lambda: paused.count() == 0, 5000))
+    page.locator(".toolbar .run").click()  # stop
+    page.locator(".toolbar .run").click()  # start again
+    world_up = eventually(lambda: "Schritt 0" in page.locator(".mw-info").inner_text(), 120000)
+    check("a closed note stays closed in this tab", world_up and paused.count() == 0, page.locator(".mw-info").inner_text())
     page.context.close()
 
     # --- English

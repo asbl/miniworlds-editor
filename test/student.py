@@ -139,7 +139,7 @@ with sync_playwright() as p:
         page.locator(".mw-class-buttons button", has_text=cls).click()
         page.wait_for_selector(".mw-armed")
         page.mouse.click(*world_point(page, x, 150))
-        check(f"{cls} is placed", eventually(lambda: f"{n} Figuren" in info(page), 5000), info(page))
+        check(f"{cls} is placed", eventually(lambda: f"{n} Figur" in info(page), 5000), info(page))
     for _ in range(3):
         page.get_by_role("button", name="Schritt", exact=True).click()
         page.wait_for_timeout(300)

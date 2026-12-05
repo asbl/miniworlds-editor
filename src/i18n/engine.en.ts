@@ -37,6 +37,7 @@ export const engineEn: Record<keyof typeof engineDe, string> = {
   'api.noDoc': 'No description available.',
   'api.insertHint': 'The call is inserted at the cursor position.',
   'api.manual': 'Read it in the manual',
+  'api.manualClass': '{cls} in the manual',
   'api.manualTitle': 'Open {cls}.{member} in the manual',
   'api.from': 'from {name}',
   'api.noEditor': 'Open a Python file first, to put the call into.',
@@ -44,6 +45,8 @@ export const engineEn: Record<keyof typeof engineDe, string> = {
   // ---- event assistant (src/events) ----
   'uml.actions.react': 'Add event …',
   'uml.actions.costumes': 'Change costume …',
+  'uml.actions.place': '+ Add {name}',
+  'uml.actions.placeHint': 'Then click into the world. Shift places several, Esc cancels.',
   'uml.menu.react': 'React to …',
   'eventgroup.key': 'Keyboard',
   'eventgroup.mouse': 'Mouse',

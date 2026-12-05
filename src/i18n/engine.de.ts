@@ -36,6 +36,7 @@ export const engineDe = {
   'api.noDoc': 'Keine Beschreibung vorhanden.',
   'api.insertHint': 'Der Aufruf wird an der Cursorposition eingefügt.',
   'api.manual': 'Im Handbuch nachlesen',
+  'api.manualClass': '{cls} im Handbuch',
   'api.manualTitle': '{cls}.{member} im Handbuch öffnen',
   'api.from': 'von {name}',
   'api.noEditor': 'Öffne zuerst eine Python-Datei, in die der Aufruf soll.',
@@ -43,6 +44,8 @@ export const engineDe = {
   // ---- event assistant (src/events) ----
   'uml.actions.react': 'Ereignis hinzufügen …',
   'uml.actions.costumes': 'Kostüm ändern …',
+  'uml.actions.place': '+ {name} setzen',
+  'uml.actions.placeHint': 'Danach in die Welt klicken. Shift setzt mehrere, Esc bricht ab.',
   'uml.menu.react': 'Reagieren auf …',
   'eventgroup.key': 'Tastatur',
   'eventgroup.mouse': 'Maus',

@@ -14,8 +14,8 @@ export function Console({
   onAnswer,
   onReport,
   disclosure,
-  beforeToggle,
   sources,
+  headless,
 }: {
   lines: readonly ConsoleLine[]
   onClear: () => void
@@ -26,8 +26,9 @@ export function Console({
   /** Copy a report for the teacher (versions, program, console). */
   onReport?: () => void
   disclosure?: { open: boolean; toggle: () => void }
-  beforeToggle?: ComponentChildren
   sources?: ComponentChildren
+  /** Tabs above provide the header: no toggle row of its own. */
+  headless?: boolean
 }) {
   useLang()
   const logId = useId()
@@ -53,20 +54,21 @@ export function Console({
   }, [waiting?.id, open])
 
   return (
-    <section class={open ? 'console' : 'console collapsed'} aria-label={beforeToggle ? undefined : t('console.title')}>
-      <div class="console-head">
-        {beforeToggle}
-        <button type="button" class="console-toggle" aria-expanded={open} aria-controls={logId} disabled={!!waiting} onClick={disclosure?.toggle ?? (() => setExpanded(!open))}>
-          <span aria-hidden="true">{open ? '▾' : '▸'}</span> {t('console.title')}
-        </button>
-        <span class="console-actions">
-          {open && <button type="button" onClick={onClear} disabled={lines.length === 0}>{t('console.clear')}</button>}
-          {onReport && <button type="button" aria-label={t('console.actions')} aria-haspopup="menu" onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect()
-            openContextMenu(rect.right, rect.bottom, [{ text: t('console.report'), run: onReport }])
-          }}>⋯</button>}
-        </span>
-      </div>
+    <section class={open ? 'console' : 'console collapsed'} aria-label={t('console.title')}>
+      {!headless && (
+        <div class="console-head">
+          <button type="button" class="console-toggle" aria-expanded={open} aria-controls={logId} disabled={!!waiting} onClick={disclosure?.toggle ?? (() => setExpanded(!open))}>
+            <span aria-hidden="true">{open ? '▾' : '▸'}</span> {t('console.title')}
+          </button>
+          <span class="console-actions">
+            {open && <button type="button" onClick={onClear} disabled={lines.length === 0}>{t('console.clear')}</button>}
+            {onReport && <button type="button" aria-label={t('console.actions')} aria-haspopup="menu" onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect()
+              openContextMenu(rect.right, rect.bottom, [{ text: t('console.report'), run: onReport }])
+            }}>⋯</button>}
+          </span>
+        </div>
+      )}
       {open && sources}
       <div
         class="console-lines"

@@ -1,8 +1,8 @@
-import { t, useLang } from '../i18n'
-import { infoDialog, openDialog } from '../ui/dialogs'
+import { count, t, useLang } from '../i18n'
 import { Menu, type MenuItem } from '../ui/Menu'
 import type { MiniworldsController, MiniworldsState } from './controller'
 import { SPEED_MAX, SPEED_MIN, speedLabel } from './scenario'
+import { saveWorldDialog } from './worldExport'
 
 interface Props {
   controller: MiniworldsController
@@ -19,58 +19,37 @@ export function MiniworldsControls({ controller, state, onReset, onInsert }: Pro
   const actorClasses = state.classes.filter((c) => c.is_actor)
   const steps = controller.setupSteps
 
-  async function saveWorld() {
-    let code = ''
-    try {
-      code = (await controller.exportCode()) || t('miniworlds.export.empty')
-    } catch (error) {
-      return void (await infoDialog(t('dialog.error'), error instanceof Error ? error.message : String(error)))
-    }
-    await openDialog({
-      title: t('miniworlds.export.title'),
-      message: t('miniworlds.export.hint'),
-      body: <pre class="export-code">{code}</pre>,
-      info: true,
-      extra: [
-        { label: t('miniworlds.export.copy'), onClick: () => void navigator.clipboard?.writeText(code) },
-        { label: t('miniworlds.export.insert'), onClick: () => onInsert(code + '\n'), close: true },
-      ],
-    })
-  }
-
   const setupItems: MenuItem[] = [
-    { label: steps > 0 ? t('miniworlds.startSteps', { n: steps }) : t('miniworlds.startEmpty'), disabled: true, onSelect: () => {} },
+    { label: steps > 0 ? count('miniworlds.startStepsOne', 'miniworlds.startSteps', steps) : t('miniworlds.startEmpty'), disabled: true, onSelect: () => {} },
     { label: t('miniworlds.keep'), disabled: !state.active || !state.paused, onSelect: () => void controller.keepSetup() },
     { label: t('miniworlds.clear'), disabled: steps === 0, onSelect: () => (controller.clearSetup(), onReset()) },
-    { label: t('miniworlds.saveWorld'), divider: true, disabled: !state.active, onSelect: () => void saveWorld() },
+    { label: t('miniworlds.saveWorld'), divider: true, disabled: !state.active, onSelect: () => void saveWorldDialog(controller, onInsert) },
   ]
 
   return (
     <div class="gf">
       <div class="mw-controls">
-        <button type="button" disabled={!state.active || !state.paused} title={t('miniworlds.actHint')} onClick={() => void controller.act()}>
-          {t('miniworlds.act')}
+        <div class="mw-transport" role="group" aria-label={t('miniworlds.transport')}>
+          <button type="button" disabled={!state.active || !state.paused} title={t('miniworlds.actHint')} onClick={() => void controller.act()}>
+            {t('miniworlds.act')}
+          </button>
+          <button type="button" disabled={!state.active} class="primary-ish" title={t(state.paused ? 'miniworlds.runHint' : 'miniworlds.pauseHint')} onClick={() => void controller.togglePause()}>
+            {state.paused ? `▶ ${t('miniworlds.run')}` : `❚❚ ${t('miniworlds.pause')}`}
+          </button>
+          <button type="button" onClick={onReset} disabled={!state.active} title={t('miniworlds.resetHint')} aria-label={t('miniworlds.reset')}>
+            ↻ <span class="mw-long">{t('miniworlds.reset')}</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          class="mw-speed-button"
+          disabled={!state.active}
+          title={t('miniworlds.speedHint')}
+          aria-label={t('miniworlds.speedValue', { speed: speedLabel(state.speedIndex) })}
+          onClick={() => void controller.setSpeedIndex(state.speedIndex >= SPEED_MAX ? SPEED_MIN : state.speedIndex + 1)}
+        >
+          {speedLabel(state.speedIndex)}
         </button>
-        <button type="button" disabled={!state.active} class="primary-ish" onClick={() => void controller.togglePause()}>
-          {state.paused ? `▶ ${t('miniworlds.run')}` : `❚❚ ${t('miniworlds.pause')}`}
-        </button>
-        <button type="button" onClick={onReset} disabled={!state.active} title={t('miniworlds.reset')}>
-          ↻ {t('miniworlds.reset')}
-        </button>
-        <label class="mw-speed">
-          <span>{t('miniworlds.speed')}</span>
-          <input
-            type="range"
-            min={SPEED_MIN}
-            max={SPEED_MAX}
-            step={1}
-            value={state.speedIndex}
-            disabled={!state.active}
-            aria-valuetext={speedLabel(state.speedIndex)}
-            onInput={(e) => void controller.setSpeedIndex(Number(e.currentTarget.value))}
-          />
-          <output>{speedLabel(state.speedIndex)}</output>
-        </label>
         <Menu label={`${t('miniworlds.more')} ▾`} title={t('miniworlds.moreTitle')} items={setupItems} align="right" />
       </div>
 

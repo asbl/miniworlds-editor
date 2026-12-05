@@ -100,8 +100,8 @@ with sync_playwright() as p:
     # --- 1. execution trace
     page.locator(".mw-controls .primary-ish").click()  # Run: the world was paused
     check("world runs", eventually(lambda: frame(page) > 5, 20000), info(page))
+    page.locator(".world-tabs").get_by_role("tab", name="Ausführung").click()
     check("the trace panel exists", page.locator(".trace").count() == 1)
-    page.locator(".trace summary").click()
     check("act shows up in the trace", eventually(lambda: "Figur.act" in page.inner_text(".trace"), 10000), page.inner_text(".trace"))
     canvas = page.locator(".world-canvas, canvas").first
     box = canvas.bounding_box()
@@ -236,12 +236,16 @@ with sync_playwright() as p:
     page.get_by_role("tab", name="Referenz").click()
     check("the reference lists the engine's methods", eventually(lambda: page.locator(".api-row").count() > 10, 20000))
     page.locator(".api-class select").select_option("Circle")
+    class_link = page.get_by_role("link", name="Circle im Handbuch")
+    check("the class links to its manual page", class_link.get_attribute("href") == "https://miniworldmaker.de/de/api/actor_shapes.html#miniworlds.actors.shapes.shapes.Circle")
     page.locator(".api-tools input[type=search]").fill("turn_left")
     check("the search narrows the list", eventually(lambda: 1 <= page.locator(".api-row").count() <= 3, 5000), str(page.locator(".api-label").all_inner_texts()))
     page.locator(".cm-line").filter(has_text=re.compile(r"^\s*pass$")).first.click()
     page.locator(".api-row", has_text="turn_left").first.click()
     check("a click opens the description", eventually(lambda: page.locator(".api-detail").count() == 1, 5000))
     check("the description is in German", "Dreht den Actor nach links." in page.locator(".api-detail-doc").inner_text(), page.locator(".api-detail-doc").inner_text())
+    method_link = page.get_by_role("link", name="Im Handbuch nachlesen")
+    check("the inherited method links to its defining class", method_link.get_attribute("href") == "https://miniworldmaker.de/de/api/actor.html#miniworlds.actors.actor.Actor.turn_left")
     page.locator(".api-add").click()
     check("the add button inserts the call", eventually(lambda: "self.turn_left(" in page.locator(".cm-content").inner_text(), 5000))
 

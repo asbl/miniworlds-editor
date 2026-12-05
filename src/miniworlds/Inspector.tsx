@@ -29,7 +29,7 @@ export function Inspector({ actor, inspection, onClose }: { actor: ActorInfo; in
           </tbody>
         </table>
       ) : (
-        <p class="muted small inspector-empty">{t('miniworlds.inspect.noFields')}</p>
+        <p class="muted small inspector-empty">{t(inspection ? 'miniworlds.inspect.noFields' : 'miniworlds.inspect.loading')}</p>
       )}
       {inspection && Object.keys(inspection.engine).length > 0 && (
         <details>

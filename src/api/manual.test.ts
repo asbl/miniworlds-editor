@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiIndex } from './apiIndex'
-import { MANUAL_BASE, loadAnchorIndex, manualHref, parseAnchorIndex } from './manual'
+import { ANCHOR_INDEX_URL, MANUAL_BASE, loadAnchorIndex, manualHref, parseAnchorIndex } from './manual'
 
 const anchors = {
   'miniworlds.actors.actor.Actor.add_costume': 'api/actor.html#miniworlds.actors.actor.Actor.add_costume',
@@ -68,20 +68,14 @@ function fakeFetch(replies: (string | null)[]) {
 }
 
 describe('loadAnchorIndex', () => {
-  // the cache lives per language for the session, so each language gets one test
-  it('fetches the index once per language', async () => {
+  it('retries failed reads and reuses a successful download from the editor origin', async () => {
+    expect(await loadAnchorIndex(fakeFetch([]).doFetch)).toBeNull()
+    expect(await loadAnchorIndex(fakeFetch(['<html>not found</html>']).doFetch)).toBeNull()
     const { doFetch, calls } = fakeFetch([JSON.stringify(anchors)])
-    const first = await loadAnchorIndex('de', doFetch)
-    const second = await loadAnchorIndex('de', doFetch)
+    const first = await loadAnchorIndex(doFetch)
+    const second = await loadAnchorIndex(doFetch)
     expect(first).toEqual(anchors)
     expect(second).toEqual(anchors)
-    expect(calls).toEqual([`${MANUAL_BASE.de}api_anchors.json`])
-  })
-  it('returns null when the manual is unreachable and tries again next time', async () => {
-    expect(await loadAnchorIndex('en', fakeFetch([]).doFetch)).toBeNull() // 404 or offline
-    expect(await loadAnchorIndex('en', fakeFetch(['<html>not found</html>']).doFetch)).toBeNull()
-    const working = fakeFetch([JSON.stringify(anchors)])
-    expect(await loadAnchorIndex('en', working.doFetch)).toEqual(anchors)
-    expect(working.calls).toEqual([`${MANUAL_BASE.en}api_anchors.json`])
+    expect(calls).toEqual([ANCHOR_INDEX_URL])
   })
 })

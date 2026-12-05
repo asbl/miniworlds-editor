@@ -9,7 +9,7 @@ interface Props {
   start: string | null
   /** The engine classes the project uses; empty when nothing is known yet. */
   used: string[]
-  /** The manual's anchor index; null while it loads or when the manual is unreachable. */
+  /** The manual's anchor index, null until the editor has loaded it. */
   anchors: AnchorIndex | null
   onInsert: (member: ApiMember) => void
 }
@@ -45,6 +45,7 @@ export function ApiPanel({ index, start, used, anchors, onInsert }: Props) {
   const kindOf = (member: ApiMember) => t(member.kind === 'method' ? 'api.kind.method' : 'api.kind.property')
   // the class that declares the member, not the one the cursor sits in: the anchor belongs to the definition
   const manual = open ? manualHref(anchors, index, open.from, open.member.name, lang) : null
+  const classManual = current ? manualHref(anchors, index, current, null, lang) : null
 
   return (
     <div class="api-panel">
@@ -127,20 +128,29 @@ export function ApiPanel({ index, start, used, anchors, onInsert }: Props) {
             + {t('api.add')}
           </button>
         </div>
-      ) : rows.length === 0 ? (
-        <p class="muted small api-note">{t('api.noMatch')}</p>
       ) : (
-        <ul class="api-list">
-          {rows.map((row) => (
-            <li key={`${row.from}.${row.member.name}`}>
-              <button type="button" class="api-row" onClick={() => setOpen(row)} title={t('api.open')}>
-                <span class="api-label">{labelOf(row.member)}</span>
-                {row.from !== current && <span class="api-from muted small">{t('api.from', { name: row.from })}</span>}
-                {row.member.doc && <span class="api-doc small">{docOf(row.member)}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          {classManual && (
+            <a class="api-manual small" href={classManual} target="_blank" rel="noreferrer">
+              {t('api.manualClass', { cls: current ?? '' })}
+            </a>
+          )}
+          {rows.length === 0 ? (
+            <p class="muted small api-note">{t('api.noMatch')}</p>
+          ) : (
+            <ul class="api-list">
+              {rows.map((row) => (
+                <li key={`${row.from}.${row.member.name}`}>
+                  <button type="button" class="api-row" onClick={() => setOpen(row)} title={t('api.open')}>
+                    <span class="api-label">{labelOf(row.member)}</span>
+                    {row.from !== current && <span class="api-from muted small">{t('api.from', { name: row.from })}</span>}
+                    {row.member.doc && <span class="api-doc small">{docOf(row.member)}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   )

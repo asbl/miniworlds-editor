@@ -2,7 +2,7 @@ import type { Lang } from '../i18n'
 
 /**
  * Links into the manual (`miniworldmaker.de`), built from the anchor index that
- * every docs build publishes next to its pages:
+ * the docs build publishes and the editor ships as a local asset:
  *
  *     {"miniworlds.actors.actor.Actor.add_costume": "api/actor.html#miniworlds.actors.actor.Actor.add_costume"}
  *
@@ -25,7 +25,7 @@ export function parseAnchorIndex(json: string): AnchorIndex | null {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
     const anchors: AnchorIndex = {}
     for (const [anchor, target] of Object.entries(raw as Record<string, unknown>)) {
-      if (typeof target === 'string' && target.includes('#')) anchors[anchor] = target
+      if (typeof target === 'string' && /^api\/[\w-]+\.html#[\w.-]+$/.test(target)) anchors[anchor] = target
     }
     return Object.keys(anchors).length > 0 ? anchors : null
   } catch {
@@ -66,26 +66,22 @@ export function manualHref(
   return target ? `${MANUAL_BASE[lang]}${target}` : null
 }
 
-const cache = new Map<Lang, Promise<AnchorIndex | null>>()
+export const ANCHOR_INDEX_URL = `${import.meta.env.BASE_URL}manual-api-anchors.json`
+let cached: Promise<AnchorIndex | null> | undefined
 
 /**
- * Fetch the index once per language and session, then reuse it.
- *
- * The manual is a separate site: an offline editor, a school network without
- * the docs or a language root without the file all end here as `null`. A failed
- * attempt is not cached, so the next open tries again.
+ * Both languages use the same anchors. Load them from the editor's origin so
+ * they also work with the service worker and the production browser policy.
  */
-export function loadAnchorIndex(lang: Lang, doFetch: typeof fetch = fetch): Promise<AnchorIndex | null> {
-  const cached = cache.get(lang)
+export function loadAnchorIndex(doFetch: typeof fetch = fetch): Promise<AnchorIndex | null> {
   if (cached) return cached
-  const request = doFetch(`${MANUAL_BASE[lang]}api_anchors.json`)
+  cached = doFetch(ANCHOR_INDEX_URL)
     .then((response) => (response.ok ? response.text() : null))
     .then((text) => (text === null ? null : parseAnchorIndex(text)))
     .catch(() => null)
     .then((anchors) => {
-      if (!anchors) cache.delete(lang)
+      if (!anchors) cached = undefined
       return anchors
     })
-  cache.set(lang, request)
-  return request
+  return cached
 }

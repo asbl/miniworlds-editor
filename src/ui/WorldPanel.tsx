@@ -1,20 +1,18 @@
-import { closeExperimentHint, isExperimentHintClosed } from './experimentHint'
-import { useEffect, useId, useRef, useState } from 'preact/hooks'
-import { t, useLang } from '../i18n'
+import { closeExperimentHint, closeWorldPausedHint, isExperimentHintClosed, isWorldPausedHintClosed } from './experimentHint'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { count, t, useLang } from '../i18n'
 import type { MiniworldsController, MiniworldsState } from '../miniworlds/controller'
 import { MiniworldsControls } from '../miniworlds/MiniworldsPanel'
 import { attachWorldTools, type WorldPoint } from '../miniworlds/worldTools'
 import { GuidesOverlay } from '../miniworlds/GuidesOverlay'
 import { anyGuides, loadGuides, saveGuides, type Guides } from '../miniworlds/guides'
 import { Inspector } from '../miniworlds/Inspector'
-import { TracePanel } from '../trace/TracePanel'
 import type { TraceView } from '../trace/useTrace'
 import { attachInput, canvasPoint } from '../runtime/input'
 import type { Runner } from '../runtime/runner'
 import type { TraceLocation } from '../runtime/traceback'
 import { BootPlaceholder } from './BootPlaceholder'
 import type { RemoteConsole } from '../collab/useShareRun'
-import { Console } from './Console'
 import { openContextMenu } from './ContextMenu'
 import { infoDialog } from './dialogs'
 import { useRunnerState } from './hooks'
@@ -22,6 +20,7 @@ import { Menu } from './Menu'
 import type { ViewMode } from './useMode'
 import { rememberMuted } from '../runtime/browser'
 import { openWorldWindow, type WorldWindow, type WorldWindowKind } from './worldWindow'
+import { WorldDrawer, type DrawerTab, type TasksProps } from './WorldDrawer'
 
 export interface MiniworldsProps {
   controller: MiniworldsController
@@ -30,18 +29,7 @@ export interface MiniworldsProps {
   onInsert: (code: string) => void
 }
 
-/** Right-hand panel: the world's canvas (lives in the worker), Miniworlds controls when in that view, and the console. */
-export interface TasksProps {
-  items: string[]
-  done: Record<string, boolean>
-  onToggle: (index: number) => void
-  /** The task is ticked automatically when the work is done. */
-  hasCheck?: (index: number) => boolean
-  /** Graded tips for a task that is not done yet: the first says where to look, the next what to type. */
-  tips?: (index: number) => string[]
-  /** The tasks are the editor's own ideas for this program. */
-  ideas?: boolean
-}
+export type { TasksProps }
 
 /** The output of the other people's programs (working together): shown in the console, one source at a time. */
 export interface RemoteConsoles {
@@ -52,32 +40,7 @@ export interface RemoteConsoles {
   onClear: (id: number) => void
 }
 
-/** "Tip" under an open task: one tip at a time, the next on request; nothing when there is none. */
-function TaskTip({ tips, n }: { tips: string[]; n: number }) {
-  const [shown, setShown] = useState(0)
-  if (tips.length === 0) return null
-  const visible = Math.min(shown, tips.length)
-  return (
-    <div class="task-tip">
-      {tips.slice(0, visible).map((tip, k) => (
-        <p key={k} class="task-tip-text small" role="note" aria-label={t('tasks.tipLabel', { n })}>
-          <span aria-hidden="true">💡 </span>
-          {tip}
-        </p>
-      ))}
-      {visible < tips.length ? (
-        <button type="button" class="link-button small" aria-label={`${visible === 0 ? t('tasks.tip') : t('tasks.tipMore')} (${n})`} onClick={() => setShown(visible + 1)}>
-          {visible === 0 ? t('tasks.tip') : t('tasks.tipMore')}
-        </button>
-      ) : (
-        <button type="button" class="link-button small" aria-label={`${t('tasks.tipHide')} (${n})`} onClick={() => setShown(0)}>
-          {t('tasks.tipHide')}
-        </button>
-      )}
-    </div>
-  )
-}
-
+/** Right-hand panel: the world's canvas (lives in the worker), its controls, the live figure, and the drawer below. */
 interface WorldPanelProps {
   runner: Runner
   visible: boolean
@@ -89,6 +52,8 @@ interface WorldPanelProps {
   remote?: RemoteConsoles
   name?: string
   onTryExperiment?: () => void
+  /** The selected figure is shown in the class column: no second inspector under the world. */
+  inspectorInSidebar?: boolean
   mode: {
     view: ViewMode
     supported: boolean
@@ -99,7 +64,7 @@ interface WorldPanelProps {
 }
 
 /** The docked world, its controls and the output and tasks below it. */
-export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, tasks, trace, remote, name = '', onTryExperiment, mode }: WorldPanelProps) {
+export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, tasks, trace, remote, name = '', onTryExperiment, inspectorInSidebar, mode }: WorldPanelProps) {
   useLang()
   const state = useRunnerState(runner)
   const slot = useRef<HTMLDivElement>(null)
@@ -111,14 +76,26 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
   const [tick, redraw] = useState(0)
   const [guides, setGuides] = useState<Guides>(loadGuides)
   const [hintClosed, setHintClosed] = useState(isExperimentHintClosed)
+  const [pausedHintClosed, setPausedHintClosed] = useState(isWorldPausedHintClosed)
   const [mouse, setMouse] = useState<WorldPoint | null>(null)
   const docked = !popup && !fullscreen
-  const tasksId = useId()
   const hasTasks = !!tasks?.items.length
-  const [drawer, setDrawer] = useState<'tasks' | 'console' | 'closed' | null>(null)
-  const activeDrawer = state.input ? 'console' : drawer ?? (hasTasks && !tasks?.ideas ? 'tasks' : 'closed')
-  const consoleOpen = activeDrawer === 'console'
-  const tasksOpen = hasTasks && activeDrawer === 'tasks'
+  const [drawer, setDrawer] = useState<DrawerTab | 'closed' | null>(null)
+  const drawerTabs: readonly DrawerTab[] = [...(hasTasks ? (['tasks'] as const) : []), 'console', ...(trace ? (['trace'] as const) : [])]
+  const defaultDrawer = hasTasks && !tasks?.ideas ? 'tasks' : 'closed'
+  const activeDrawer = state.input ? 'console' : drawer && (drawer === 'closed' || drawerTabs.includes(drawer)) ? drawer : defaultDrawer
+  const consoleClosed = useRef(false)
+  /** Bring one of the drawer's tabs up (a closing wish for the console is lifted by asking for it). */
+  const showTab = (id: DrawerTab) => {
+    if (id === 'console') consoleClosed.current = false
+    setDrawer(id)
+  }
+  /** A tab's own button: the same tab closes the drawer, and a console closed this way stays closed. */
+  const toggleTab = (id: DrawerTab, open: boolean) => {
+    if (state.input) return
+    if (id === 'console') consoleClosed.current = open
+    setDrawer(open ? 'closed' : id)
+  }
   const [watching, setWatching] = useState<number | null>(null)
   const selectedRun = remote?.runs.find((run) => run.id === watching)
   const watched = state.input ? undefined : selectedRun
@@ -127,7 +104,10 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
   const lastError = state.lines.findLast((line) => line.kind === 'stderr')
 
   useEffect(() => {
-    if (state.phase === 'running') setWatching(null)
+    if (state.phase === 'running') {
+      setWatching(null)
+      consoleClosed.current = false
+    }
   }, [state.phase])
   useEffect(() => {
     if (preferred && preferred.running) {
@@ -136,7 +116,13 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
     }
   }, [preferred?.id, preferred?.started])
   useEffect(() => {
-    if (lastOutput) setDrawer((current) => current === 'tasks' ? current : 'console')
+    // new output opens the console, but does not take the view away from somebody reading tasks or the trace, and not
+    // from somebody who closed it on purpose (a new run lifts that again)
+    if (!lastOutput || consoleClosed.current) return
+    setDrawer((current) => {
+      const displayed = current && (current === 'closed' || drawerTabs.includes(current)) ? current : defaultDrawer
+      return displayed === 'tasks' || displayed === 'trace' ? current : 'console'
+    })
   }, [lastOutput?.id])
   useEffect(() => {
     if (!lastError && !state.input) return
@@ -145,8 +131,9 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
   }, [lastError?.id, state.input?.id])
   useEffect(() => {
     if (watching !== null && !selectedRun) setWatching(null)
-    if (consoleOpen && watched && watched.unseen > 0) remote?.onSeen(watched.id)
-  }, [watching, selectedRun?.id, consoleOpen, watched?.id, watched?.unseen, watched?.lines.length])
+    // the console is on screen and somebody else's run has news: it counts as seen
+    if (activeDrawer === 'console' && watched && watched.unseen > 0) remote?.onSeen(watched.id)
+  }, [watching, selectedRun?.id, activeDrawer, watched?.id, watched?.unseen, watched?.lines.length])
 
   // The canvas element is replaced with every new worker (it can be handed over only once): mount the current one.
   useEffect(() => {
@@ -275,6 +262,10 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
   const canvas = runner.canvas
   const scale = canvas.width > 0 ? canvas.getBoundingClientRect().width / canvas.width : 1
   const mw = miniworlds?.state
+  /** What the status line tells about the world: the step and the actors (the pause stands in front of it). */
+  const worldInfo = mw?.active
+    ? `${t('miniworlds.frame', { n: mw.frame })} · ${count('miniworlds.actorsOne', 'miniworlds.actors', mw.actors)}`
+    : t('miniworlds.starting')
   async function saveSnapshot() {
     const png = await runner.snapshot()
     if (!png) return void infoDialog(t('dialog.error'), t('world.snapshotFailed'))
@@ -290,6 +281,9 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
     { label: t('world.tab'), checked: popup?.kind === 'tab', onSelect: () => void show('tab') },
     { label: t('guides.coords'), divider: true, toggle: true, checked: guides.coords, onSelect: () => setGuides({ ...guides, coords: !guides.coords }) },
     ...(state.phase === 'running' ? [{ label: t('world.snapshot'), divider: true, onSelect: () => void saveSnapshot() }] : []),
+    ...(mode.view === 'miniworlds'
+      ? [{ label: t('miniworlds.autoReload'), toggle: true, checked: mode.autoReload, divider: true, onSelect: () => mode.onAutoReload(!mode.autoReload) }]
+      : []),
     ...(controller
       ? [
           { label: t('guides.direction'), toggle: true, checked: guides.direction, onSelect: () => setGuides({ ...guides, direction: !guides.direction }) },
@@ -316,20 +310,14 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
             {t('mode.miniworlds')}
           </button>
         </div>
-        {mode.view === 'miniworlds' && (
-          <label class="inline small">
-            <input type="checkbox" checked={mode.autoReload} onChange={(e) => mode.onAutoReload(e.currentTarget.checked)} />
-            <span>{t('miniworlds.autoReload')}</span>
-          </label>
-        )}
       </div>
       <div class="world-head">
         <div class="world-status" role="status">
-          {bootText ?? t(`run.state.${state.phase === 'booting' ? 'idle' : state.phase}` as const)}
+          {bootText ?? (mw?.active && mw.paused ? t('miniworlds.pausedStatus') : t(`run.state.${state.phase === 'booting' ? 'idle' : state.phase}` as const))}
           {mw && !bootText && (
             <span class="mw-info muted">
               {' · '}
-              {mw.active ? `${t('miniworlds.frame', { n: mw.frame })} · ${t('miniworlds.actors', { n: mw.actors })}` : t('miniworlds.starting')}
+              {worldInfo}
             </span>
           )}
           {state.version && !mw && <span class="muted"> · miniworlds {state.version}</span>}
@@ -384,6 +372,26 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
           </div>
         )}
       </div>
+      {/* Nothing has happened yet and the world waits: say so, right above the button that starts it. */}
+      {miniworlds && mw?.active && mw.paused && mw.frame === 0 && !pausedHintClosed && (
+        <div class="world-paused-hint" role="note">
+          <span class="world-paused-text" title={t('miniworlds.pausedWhy')}>
+            <strong>{t('miniworlds.pausedTitle')}</strong> {t('miniworlds.pausedText', { run: t('miniworlds.run') })}
+          </span>
+          <button type="button" onClick={() => mode.onChange('program')}>
+            {t('miniworlds.pausedProgram')}
+          </button>
+          <button
+            type="button"
+            class="world-paused-close"
+            title={t('miniworlds.pausedClose')}
+            aria-label={t('miniworlds.pausedClose')}
+            onClick={() => { closeWorldPausedHint(); setPausedHintClosed(true) }}
+          >
+            ×
+          </button>
+        </div>
+      )}
       {miniworlds && <MiniworldsControls {...miniworlds} />}
       {!miniworlds && onTryExperiment && !hintClosed && state.phase !== 'running' && state.phase !== 'stopping' && (
         <div class="experiment-hint" role="note">
@@ -393,68 +401,46 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
           <button type="button" onClick={() => { closeExperimentHint(); setHintClosed(true) }}>{t('experiment.close')}</button>
         </div>
       )}
-      {mw && (
-        // always there with a fixed height: selecting an actor (while it is already being dragged) must not move the world
-        <div class="inspector-slot">
+      {mw && !inspectorInSidebar && (
+        // fixed height while a figure is selected: selecting one must not move the world, dragging it must not resize it
+        <div class={mw.selected ? 'inspector-slot filled' : 'inspector-slot'}>
           {mw.selected ? (
             <Inspector actor={mw.selected} inspection={mw.inspection} onClose={() => void controller?.select(null)} />
-          ) : (
+          ) : mw.actors > 0 ? (
+            // nothing to click in an empty world: no hint before the first figure exists
             <p class="muted small inspector-hint">{t('inspector.none')}</p>
-          )}
+          ) : null}
         </div>
       )}
-      {trace && <TracePanel trace={trace} running={state.phase === 'running'} onJump={onJump} />}
-      <div class="world-drawer">
-        <Console
-          lines={watched?.lines ?? state.lines}
-          onClear={() => watched ? remote?.onClear(watched.id) : runner.clearConsole()}
-          onJump={onJump}
-          waiting={visible ? state.input : null}
-          onAnswer={(text) => runner.answerInput(text)}
-          onReport={watched ? undefined : onReport}
-          disclosure={{ open: consoleOpen, toggle: () => setDrawer(consoleOpen ? 'closed' : 'console') }}
-          beforeToggle={hasTasks && tasks && (
-            <button type="button" class="tasks-toggle" aria-expanded={tasksOpen} aria-controls={tasksId} disabled={!!state.input} onClick={() => setDrawer(tasksOpen ? 'closed' : 'tasks')}>
-              <span aria-hidden="true">{tasksOpen ? '▾' : '▸'}</span>{' '}
-              {t(tasks.ideas ? 'tasks.ideas' : 'tasks.title', { done: tasks.items.filter((_, i) => tasks.done[i]).length, total: tasks.items.length })}
+      <WorldDrawer
+        active={activeDrawer}
+        tabs={drawerTabs}
+        onShow={showTab}
+        onToggle={toggleTab}
+        tasks={tasks}
+        lines={watched?.lines ?? state.lines}
+        waiting={visible ? state.input : null}
+        onAnswer={(text) => runner.answerInput(text)}
+        onClear={() => runner.clearConsole()}
+        onJump={onJump}
+        onReport={onReport}
+        watched={watched ? { onClear: () => remote?.onClear(watched.id) } : null}
+        sources={remote && remote.runs.length > 0 && (
+          <div class="console-sources" role="tablist" aria-label={t('collab.console.sources')}>
+            <button type="button" role="tab" aria-selected={watched === undefined} onClick={() => setWatching(null)}>
+              {t('collab.console.mine')}
             </button>
-          )}
-          sources={remote && remote.runs.length > 0 && (
-            <div class="console-sources" role="tablist" aria-label={t('collab.console.sources')}>
-              <button type="button" role="tab" aria-selected={watched === undefined} onClick={() => setWatching(null)}>
-                {t('collab.console.mine')}
+            {remote.runs.map((run) => (
+              <button key={run.id} type="button" role="tab" aria-selected={watched?.id === run.id} disabled={!!state.input} onClick={() => setWatching(run.id)}>
+                <span class="collab-dot" style={{ background: run.color }} aria-hidden="true" /> {run.name}
+                {run.running ? <span class="console-live" title={t('collab.console.running')}> ●</span> : run.unseen > 0 && watched?.id !== run.id ? ' •' : ''}
               </button>
-              {remote.runs.map((run) => (
-                <button key={run.id} type="button" role="tab" aria-selected={watched?.id === run.id} disabled={!!state.input} onClick={() => setWatching(run.id)}>
-                  <span class="collab-dot" style={{ background: run.color }} aria-hidden="true" /> {run.name}
-                  {run.running ? <span class="console-live" title={t('collab.console.running')}> ●</span> : run.unseen > 0 && watched?.id !== run.id ? ' •' : ''}
-                </button>
-              ))}
-            </div>
-          )}
-        />
-        {hasTasks && tasks && (
-          <div class="tasks" id={tasksId} hidden={!tasksOpen}>
-            <ol>
-              {tasks.items.map((text, i) => (
-                <li key={i}>
-                  <label>
-                    <input type="checkbox" checked={!!tasks.done[i]} aria-label={t('tasks.itemDone', { n: i + 1 })} onChange={() => tasks.onToggle(i)} />
-                    <span> {text}</span>
-                    {tasks.hasCheck?.(i) && (
-                      <span class="auto-check" title={t('tasks.auto')} aria-label={t('tasks.auto')}>
-                        {' '}
-                        ✦
-                      </span>
-                    )}
-                  </label>
-                  <TaskTip tips={tasks.tips?.(i) ?? []} n={i + 1} />
-                </li>
-              ))}
-            </ol>
+            ))}
           </div>
         )}
-      </div>
+        trace={trace}
+        traceRunning={state.phase === 'running'}
+      />
     </section>
   )
 }

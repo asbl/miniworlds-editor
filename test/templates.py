@@ -33,6 +33,11 @@ def tree(page):
     return page.locator(".tree").inner_text()
 
 
+def tab(page, name):
+    """A tab of the drawer below the world, found by its role (the task counter makes the name a pattern)."""
+    return page.get_by_role("tab", name=re.compile(name))
+
+
 def new_project(page, name, choice):
     page.locator(".menu-button", has_text="Projekt").first.click()
     page.get_by_role("menuitem", name="Neues Projekt").click()
@@ -68,18 +73,21 @@ with sync_playwright() as p:
     new_project(page, "Krabbenprojekt", "Krabbe frisst")
     check("template project opened", eventually(lambda: "Krabbenprojekt" in page.inner_text(".topbar"), 10000))
     check("class files created", eventually(lambda: all(n in tree(page) for n in ("Krabbe.py", "Wurm.py", "Spielfeld.py")), 10000), tree(page))
-    check("tasks panel shows the tasks", eventually(lambda: "Aufgaben (0/5)" in page.locator(".tasks-toggle").inner_text(), 10000), page.locator(".tasks-toggle").inner_text() if page.locator(".tasks-toggle").count() else "no panel")
-    page.locator(".console-toggle").click()
+    check("tasks panel shows the tasks", eventually(lambda: "Aufgaben (0/5)" in tab(page, "^Aufgaben").inner_text(), 10000), tab(page, "^Aufgaben").inner_text() if tab(page, "^Aufgaben").count() else "no panel")
+    tab(page, "^Konsole$").click()
     check("console and tasks share one drawer", page.locator(".tasks").is_hidden() and page.locator(".console-lines").is_visible())
-    page.locator(".tasks-toggle").click()
+    tab(page, "^Aufgaben").click()
     check("tasks can be reopened from the same bar", page.locator(".tasks").is_visible() and page.locator(".console-lines").is_hidden())
+    tab(page, "^Aufgaben").click()
+    check("closing the open tab leaves the drawer closed", eventually(lambda: page.locator(".tasks").count() == 0 and tab(page, "^Aufgaben").get_attribute("aria-selected") == "false", 3000))
+    tab(page, "^Aufgaben").click()
     page.locator(".tasks input[type=checkbox]").first.check()
-    check("ticking a task updates the counter", eventually(lambda: "Aufgaben (1/5)" in page.locator(".tasks-toggle").inner_text(), 5000))
+    check("ticking a task updates the counter", eventually(lambda: "Aufgaben (1/5)" in tab(page, "^Aufgaben").inner_text(), 5000))
     check("task state is stored in miniworlds.json", eventually(lambda: "miniworlds.json" in tree(page), 5000), tree(page))
     page.wait_for_timeout(700)  # the debounced save has run
     page.reload()
     page.wait_for_selector(".cm-content")
-    check("task tick survives a reload", eventually(lambda: "Aufgaben (1/5)" in page.locator(".tasks-toggle").inner_text(), 10000))
+    check("task tick survives a reload", eventually(lambda: "Aufgaben (1/5)" in tab(page, "^Aufgaben").inner_text(), 10000))
 
     # --- miniworlds view with the template
     check("python boots", eventually(lambda: "Bereit" in page.inner_text(".world-status"), 120000))
@@ -130,7 +138,7 @@ with sync_playwright() as p:
     d.get_by_label("Collect coins", exact=False).check()
     d.get_by_role("button", name="Create").click()
     page.wait_for_selector("dialog[open]", state="detached")
-    check("english task texts", eventually(lambda: "Tasks (0/5)" in page.locator(".tasks-toggle").inner_text() and "Change the player's speed" in page.locator(".tasks").inner_text(), 10000), page.locator(".tasks-toggle").inner_text() if page.locator(".tasks-toggle").count() else "no panel")
+    check("english task texts", eventually(lambda: "Tasks (0/5)" in tab(page, "^Tasks").inner_text() and "Change the player's speed" in page.locator(".tasks").inner_text(), 10000), tab(page, "^Tasks").inner_text() if tab(page, "^Tasks").count() else "no panel")
 
     check("no page errors", not [e for e in errors if "Failed to load resource" not in e], errors[:5])
     browser.close()
