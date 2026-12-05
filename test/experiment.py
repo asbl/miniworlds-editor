@@ -144,6 +144,7 @@ with sync_playwright() as p:
     check("mode switch is visible beside the world on a phone", page.locator(".world-panel .mode-switch").is_visible())
     check("hint card is shown in the world tab", eventually(lambda: hint(page).is_visible()))
     check("no horizontal page scroll", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
+    page.locator(".loading-banner").wait_for(state="hidden", timeout=150000)
     hint(page).get_by_role("button", name="Experimentieren starten").click()
     check("hint button works on a phone", eventually(lambda: hint(page).count() == 0))
     page.context.close()
