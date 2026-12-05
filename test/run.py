@@ -191,6 +191,13 @@ with sync_playwright() as p:
     run(page)
     check("a known error comes with a hint in plain words", eventually(lambda: page.locator(".line.hint").count() == 1 and "Tipp:" in page.locator(".line.hint").inner_text() and "„figur“" in page.locator(".line.hint").inner_text(), 20000), console(page)[-300:])
     check("the status after it", eventually(lambda: "Bereit" in status(page), 5000))
+    # the manual explains the same message; the hint links there (help-topics.json ships with the editor)
+    manual = page.locator(".line.hint .line-manual")
+    check("the hint links into the manual", manual.count() == 1)
+    check("it points at the section for an unknown name",
+          (manual.get_attribute("href") or "").endswith("/tutorial/errors.html#error-name"),
+          manual.get_attribute("href") or "")
+    check("it opens in a new tab", manual.get_attribute("target") == "_blank")
 
     check("errors reopen the console", page.locator(".console-lines").is_visible())
 

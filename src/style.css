@@ -251,9 +251,10 @@ input[type=text], input[type=search], select {
 .line.system { color: var(--muted); font-style: italic; }
 .line.input { font-weight: 600; }
 .line.hint { margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--accent); background: var(--selected); font-family: system-ui, sans-serif; font-size: 13px; }
-/* the way from a hint to the section of the manual that explains the error */
-.line-manual { display: inline-block; margin-left: 6px; color: var(--accent); text-decoration: underline; white-space: nowrap; }
-.line-manual:hover { text-decoration: none; }
+/* the way from a hint to the section of the manual that explains the error: the underline says "link", the colour
+   stays the hint's own (the accent on the hint background fails the contrast check in the light theme) */
+.line-manual { display: inline-block; margin-left: 6px; color: inherit; text-decoration: underline; white-space: nowrap; }
+.line-manual:hover, .line-manual:focus-visible { text-decoration: none; }
 .console-input { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
 .console-input label { white-space: pre-wrap; flex: none; max-width: 60%; }
 .console-input input { flex: 1; min-width: 6ch; font: inherit; padding: 1px 4px; }
