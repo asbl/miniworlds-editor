@@ -156,10 +156,9 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
         if (location) await jumpTo(location, note && restore ? { ...note, restore } : note)
         return { status: 'error', error: result.error }
       }
-      // a stopped program did not work: remembering it as a working state would be a lie
-      if (result.stopped) return { status: 'stopped' }
+      // a stopped run had no error: the state ran until the stop, so it counts as one that worked
       onWorked?.(sent)
-      return { status: 'ok' }
+      return result.stopped ? { status: 'stopped' } : { status: 'ok' }
     } catch (error) {
       if (error instanceof Error && error.message === t('run.cancelled')) return { status: 'stopped' }
       const reason = t('run.offline', { version: config.current.miniworlds ?? 'latest' })
