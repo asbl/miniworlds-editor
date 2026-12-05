@@ -181,6 +181,8 @@ export const de = {
   'run.state.running': 'Läuft',
   'run.state.stopping': 'Wird gestoppt …',
   'run.hint': 'Tipp:',
+  'run.hintManual': 'Im Handbuch nachlesen',
+  'run.hintManualTitle': 'Diese Fehlermeldung im Handbuch nachlesen',
   'run.silentAudio': 'Hinweis: Dein Programm benutzt Sound. Der Editor spielt Töne noch nicht ab; das Programm läuft trotzdem weiter.',
   'run.noEntry': 'Die Startdatei „{entry}“ fehlt.',
   'run.entry.title': 'Startdatei wählen',

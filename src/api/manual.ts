@@ -10,6 +10,14 @@ import type { Lang } from '../i18n'
  * page. Engines that predate `qualname` still work: the anchor is then found by
  * its `Class.member` suffix. Anything the index does not know yields `null`, so
  * the panel shows plain text instead of a dead link.
+ *
+ * Next to it (`help-topics.json`) ships the topic index: the section of
+ * `tutorial/errors.md` that explains a kind of error.
+ *
+ *     {"error-name": "tutorial/errors.html#error-name"}
+ *
+ * Topic ids are language-independent, like the anchors, so one file serves both
+ * languages.
  */
 export const MANUAL_BASE: Record<Lang, string> = {
   de: 'https://miniworldmaker.de/de/',
@@ -67,7 +75,9 @@ export function manualHref(
 }
 
 export const ANCHOR_INDEX_URL = `${import.meta.env.BASE_URL}manual-api-anchors.json`
+export const TOPIC_INDEX_URL = `${import.meta.env.BASE_URL}help-topics.json`
 let cached: Promise<AnchorIndex | null> | undefined
+let cachedTopics: Promise<AnchorIndex | null> | undefined
 
 /**
  * Both languages use the same anchors. Load them from the editor's origin so
@@ -84,4 +94,43 @@ export function loadAnchorIndex(doFetch: typeof fetch = fetch): Promise<AnchorIn
       return anchors
     })
   return cached
+}
+
+/** Read the topic index; `null` for anything that is not a map of error sections. */
+export function parseTopicIndex(json: string): AnchorIndex | null {
+  try {
+    const raw = JSON.parse(json) as unknown
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const topics: AnchorIndex = {}
+    for (const [topic, target] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof target === 'string' && /^[\w/-]+\.html#[\w-]+$/.test(target)) topics[topic] = target
+    }
+    return Object.keys(topics).length > 0 ? topics : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The manual page for an error topic (`error-name`, `error-indent`, …), or `null`
+ * when the index has no such section.
+ */
+export function helpHref(topics: AnchorIndex | null, topic: string | null | undefined, lang: Lang = 'de'): string | null {
+  if (!topics || !topic) return null
+  const target = topics[topic]
+  return target ? `${MANUAL_BASE[lang]}${target}` : null
+}
+
+/** The topic index the editor ships with, loaded once and reused. */
+export function loadHelpTopics(doFetch: typeof fetch = fetch): Promise<AnchorIndex | null> {
+  if (cachedTopics) return cachedTopics
+  cachedTopics = doFetch(TOPIC_INDEX_URL)
+    .then((response) => (response.ok ? response.text() : null))
+    .then((text) => (text === null ? null : parseTopicIndex(text)))
+    .catch(() => null)
+    .then((topics) => {
+      if (!topics) cachedTopics = undefined
+      return topics
+    })
+  return cachedTopics
 }

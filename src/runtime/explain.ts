@@ -16,6 +16,61 @@ export function explainError(trace: string, lang?: Lang): string | null {
   return explainFull(trace, lang)?.tip ?? null
 }
 
+/**
+ * The manual topic for the error at the end of a traceback (`error-name`,
+ * `error-indent`, …), or null for an error the manual does not cover.
+ *
+ * The topic follows the exception type, not the advice text: the advice has a
+ * dozen variants per type, the manual one section. `error-*` names are what
+ * `help-topics.json` publishes; a section renamed in the manual breaks
+ * `invoke docs.check` there, not the editor.
+ */
+export function topicOf(trace: string): string | null {
+  const error = parseFinalError(trace)
+  if (!error) return null
+  switch (error.kind) {
+    case 'NameError':
+    case 'UnboundLocalError':
+      return 'error-name'
+    case 'AttributeError':
+      return 'error-attribute'
+    case 'IndentationError':
+    case 'TabError':
+      return 'error-indent'
+    case 'SyntaxError':
+      return 'error-syntax'
+    case 'ModuleNotFoundError':
+    case 'ImportError':
+      return 'error-import'
+    // a method called on the class, or a missing self: the manual has one section for it
+    case 'TypeError':
+      return /'self'/.test(error.message) ? 'error-self' : 'error-type'
+    case 'IndexError':
+      return 'error-index'
+    case 'KeyError':
+      return 'error-key'
+    case 'ZeroDivisionError':
+      return 'error-zero'
+    case 'RecursionError':
+      return 'error-recursion'
+    case 'FileNotFoundError':
+    case 'IsADirectoryError':
+    case 'PermissionError':
+    case 'UnicodeDecodeError':
+      return 'error-file'
+    case 'EOFError':
+      return 'error-input'
+    case 'ValueError':
+      return 'error-value'
+    case 'AssertionError':
+      return 'error-assert'
+    case 'OverflowError':
+      return 'error-number'
+    default:
+      return null
+  }
+}
+
 function explainKnown(trace: string, lang?: Lang): Explanation | null {
   const error = parseFinalError(trace)
   if (!error) return null

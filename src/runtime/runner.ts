@@ -1,5 +1,5 @@
 import { getLang, t } from '../i18n'
-import { explainError } from './explain'
+import { explainError, topicOf } from './explain'
 import type { AudioMessage, AudioSink } from './audio'
 import { BOOT_TIMEOUT_MS, HEARTBEAT_MS, INSTALL_TIMEOUT_MS, RPC_TIMEOUT_MS, STOP_TIMEOUT_MS } from './config'
 import type { BootStep, FileChanges, FromWorker, InputEvent, RpcReply, ToWorker, TraceBatch } from './protocol'
@@ -10,6 +10,8 @@ export interface ConsoleLine {
   id: number
   kind: 'stdout' | 'stderr' | 'system' | 'input' | 'hint'
   text: string
+  /** For a hint: the manual topic that explains this error, if the manual has one. */
+  topic?: string
 }
 
 /** What the runtime needs from a worker: a real `Worker` in the browser, a fake in tests. */
@@ -134,8 +136,8 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
     this.listeners.forEach((l) => l())
   }
 
-  private log(kind: ConsoleLine['kind'], text: string): void {
-    const lines = [...this.state.lines, { id: this.nextLine++, kind, text }]
+  private log(kind: ConsoleLine['kind'], text: string, topic?: string): void {
+    const lines = [...this.state.lines, { id: this.nextLine++, kind, text, topic }]
     this.set({ lines: lines.length > MAX_LINES ? lines.slice(-MAX_LINES) : lines })
   }
 
@@ -306,7 +308,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
         if (error) {
           this.log('stderr', error)
           const hint = explainError(error, getLang())
-          if (hint) this.log('hint', `${t('run.hint')} ${hint}`)
+          if (hint) this.log('hint', `${t('run.hint')} ${hint}`, topicOf(error) ?? undefined)
         }
         this.log('system', t(error ? 'run.crashed' : 'run.finished'))
         this.env.audio?.stopAll()
