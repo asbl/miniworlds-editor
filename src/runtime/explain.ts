@@ -1,20 +1,29 @@
 import { getLang, t, type Lang, type MessageKey } from '../i18n'
-import { explainError as explainByRules } from './hints'
+import { explainFull as explainFullByRules, type Explanation } from './hints'
 
 /**
- * Plain-language help for a Python error. Reads the last line of a traceback ("NameError: name 'x' is not defined. Did you
- * mean: 'y'?") and answers with one or two sentences for a pupil. Returns null for errors it has no good advice for;
- * then the traceback alone has to do.
+ * Plain-language help for a Python error: a short title for the error card plus one or two sentences of advice for a
+ * pupil, read from the last line of a traceback ("NameError: name 'x' is not defined. Did you mean: 'y'?"). Returns
+ * null for errors it has no good advice for; then the traceback alone has to do.
  */
-export function explainError(trace: string, lang?: Lang): string | null {
+export function explainFull(trace: string, lang?: Lang): Explanation | null {
   // the cases below answer first (they know the classes/ folder, a missing self, ...); the rule table in hints.ts covers the rest
-  return explainKnown(trace, lang) ?? explainByRules(trace, lang ?? getLang())
+  return explainKnown(trace, lang) ?? explainFullByRules(trace, lang ?? getLang())
 }
 
-function explainKnown(trace: string, lang?: Lang): string | null {
+/** Only the advice text of `explainFull`, for the console hint line. */
+export function explainError(trace: string, lang?: Lang): string | null {
+  return explainFull(trace, lang)?.tip ?? null
+}
+
+function explainKnown(trace: string, lang?: Lang): Explanation | null {
   const error = parseFinalError(trace)
   if (!error) return null
-  const say = (key: MessageKey, params?: Record<string, string | number>) => t(key, params, lang)
+  // every 'explain.…' tip key has a short 'errortitle.…' card title next to it in the catalogs
+  const say = (key: MessageKey, params?: Record<string, string | number>): Explanation => ({
+    title: t(key.replace(/^explain\./, 'errortitle.') as MessageKey, params, lang),
+    tip: t(key, params, lang),
+  })
   const { kind, message } = error
   const suggestion = /\.? Did you mean: '([^']+)'\?$/.exec(message)?.[1]
   const plain = message.replace(/\.? Did you mean: '[^']+'\?$/, '')
@@ -117,8 +126,9 @@ export function parseFinalError(trace: string): { kind: string; message: string 
   return null
 }
 
-/** What the editor shows under the line where the program failed: the exception and, if there is one, the plain-language tip. */
+/** What the editor shows under the line where the program failed: a plain-language title for the exception and, if there is one, the longer tip. */
 export interface ErrorNote {
+  /** Short heading; the raw `Kind: message` only when the error is unknown. */
   title: string
   tip: string | null
   /** A typo Python itself spotted ("Did you mean: 'move'?"): the editor offers to put the right name in. */
@@ -136,10 +146,12 @@ export function typoFix(trace: string): { wrong: string; right: string } | null 
   return right && wrong && right !== wrong ? { wrong, right } : null
 }
 
-/** `NameError: …` plus the tip for a pupil, from a whole traceback; null when no exception can be read from it. */
+/** The card under the failing line: a short plain-language title plus the tip, from a whole traceback; null when no exception can be read from it. Unknown errors keep the raw `NameError: …` as the title. */
 export function errorNote(trace: string, lang?: Lang): ErrorNote | null {
   const error = parseFinalError(trace)
   if (!error) return null
   const fix = typoFix(trace)
-  return { title: error.message ? `${error.kind}: ${error.message}` : error.kind, tip: explainError(trace, lang), ...(fix ? { fix } : {}) }
+  const full = explainFull(trace, lang)
+  const raw = error.message ? `${error.kind}: ${error.message}` : error.kind
+  return { title: full?.title ?? raw, tip: full?.tip ?? null, ...(fix ? { fix } : {}) }
 }

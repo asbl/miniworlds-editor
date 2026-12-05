@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { explainError } from './hints'
+import { explainError, explainFull } from './hints'
 
 const tb = (last: string) => `Traceback (most recent call last):\n  File "/project/main.py", line 3, in <module>\n    x\n${last}`
 const de = (last: string) => explainError(tb(last), 'de')
@@ -36,6 +36,28 @@ describe('explainError', () => {
   it('explains imports', () => {
     expect(de("ModuleNotFoundError: No module named 'classes.Wurm'")).toContain('from classes.Name import Name')
     expect(de("ImportError: cannot import name 'Wurm' from 'classes.Figur' (/project/classes/Figur.py)")).toContain('„classes.Figur“')
+  })
+  it('explains type errors around len(), „in“, unary operators and plain wrong types', () => {
+    expect(de("TypeError: object of type 'int' has no len()")).toContain('len()')
+    expect(de("TypeError: 'in <string>' requires string as left operand, not int")).toContain('„in“')
+    expect(de("TypeError: bad operand type for unary -: 'str'")).toContain('„-“')
+    expect(de('TypeError: must be str, not int')).toContain('„str“')
+  })
+  it('explains empty sequences, math domains, huge numbers, assert, relative imports, undecodable files', () => {
+    expect(de('ValueError: max() arg is an empty sequence')).toContain('max()')
+    expect(de('ValueError: min() arg is an empty sequence')).toContain('min()')
+    expect(de('ValueError: math domain error')).toContain('sqrt')
+    expect(de('OverflowError: math range error')).toContain('zu groß')
+    expect(de('AssertionError')).toContain('assert')
+    expect(de('ImportError: attempted relative import with no known parent package')).toContain('classes.Name')
+    expect(de("UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte")).toContain('UTF-8')
+  })
+  it('explainFull returns a short title next to the tip', () => {
+    const full = explainFull(tb("TypeError: object of type 'int' has no len()"), 'de')
+    expect(full?.title).toBe('len() auf falschem Typ')
+    expect(full?.tip).toBe(de("TypeError: object of type 'int' has no len()"))
+    expect(explainFull(tb('RuntimeError: etwas Eigenes'), 'de')).toBeNull()
+    expect(explainFull(tb("NameError: name 'x' is not defined"), 'en')?.title).toBe('Unknown name')
   })
   it('stays silent when it has nothing sure to say', () => {
     expect(de('RuntimeError: etwas Eigenes')).toBeNull()
