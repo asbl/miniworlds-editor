@@ -106,7 +106,7 @@ with sync_playwright() as p:
     page.click(".toolbar .run")
     check("the failing line gets a note", eventually(lambda: page.locator(".cm-error-note").count() == 1, 120000))
     note = page.locator(".cm-error-note").inner_text()
-    check("it names the exception", "AttributeError" in note and "widt" in note, note)
+    check("it names the exception in plain words", "Attribut existiert nicht" in note and "widt" in note, note)
     check("it carries the tip", "width" in note and "💡" in note, note)
     check("the note sits right under the marked line", page.eval_on_selector(".cm-error-note", "n => n.previousElementSibling && n.previousElementSibling.classList.contains('cm-error-line')"))
     check("note is announced as a note with a name", page.locator(".cm-error-note").get_attribute("role") == "note" and bool(page.locator(".cm-error-note").get_attribute("aria-label")))
