@@ -174,6 +174,8 @@ with sync_playwright() as p:
     check("the picker writes the three numbers", eventually(lambda: "add_background((255, 0, 0))" in page.locator(".cm-content").inner_text(), 5000), page.locator(".cm-content").inner_text()[-120:])
 
     # ------------------------------------------------------------------ the class tools (reference, events, costumes, panel)
+    page.locator(".world-head .menu-button").click()
+    page.get_by_role("menuitemcheckbox", name="Bei Änderungen neu starten").click()
     page.get_by_role("button", name="Stopp").click() if page.get_by_role("button", name="Stopp").count() else None
     set_main(page, TOOLS)
     page.wait_for_timeout(1200)

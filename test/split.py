@@ -88,6 +88,10 @@ def tree(page):
     return page.inner_text(".tree")
 
 
+def run_output(page):
+    return console(page).rpartition("▶ Programm gestartet")[2]
+
+
 with sync_playwright() as p:
     browser = getattr(p, BROWSER).launch()
     ctx = browser.new_context(locale="de-DE", viewport={"width": 1300, "height": 800})
@@ -115,8 +119,8 @@ with sync_playwright() as p:
     choose_python("original.py", PROGRAM)
     check("the original opens as a single-file project", eventually(lambda: "original" in page.inner_text(".topbar") and page.locator(".badge", has_text="Einzeldatei-Projekt").count() == 1, 20000))
     page.click(".toolbar .run")
-    check("the original program runs", eventually(lambda: "geteilt gestartet" in console(page), 120000))
-    original_output = [line for line in console(page).splitlines() if line.startswith("order:")]
+    check("the original program runs", eventually(lambda: "geteilt gestartet" in run_output(page), 120000))
+    original_output = [line for line in run_output(page).splitlines() if line.startswith("order:")]
     check("the original produced all four comparison lines", len(original_output) == 4, str(original_output))
     page.click(".toolbar .stop")
 
@@ -132,9 +136,10 @@ with sync_playwright() as p:
     check("the project is no single-file project any more", page.locator(".badge").filter(has_text="Einzeldatei-Projekt").count() == 0)
     page.locator(".sidebar-tabs").get_by_role("tab", name="Klassen").click()
     check("the class tools are usable now", eventually(lambda: page.locator(".uml-panel button", has_text="Neue Klasse").is_enabled(), 10000))
+    previous_runs = console(page).count("▶ Programm gestartet")
     page.click(".toolbar .run")
-    check("the split program still runs", eventually(lambda: "geteilt gestartet" in console(page), 120000), console(page)[-300:])
-    converted_output = [line for line in console(page).splitlines() if line.startswith("order:")]
+    check("the split program still runs", eventually(lambda: console(page).count("▶ Programm gestartet") > previous_runs and "geteilt gestartet" in run_output(page), 120000), console(page)[-300:])
+    converted_output = [line for line in run_output(page).splitlines() if line.startswith("order:")]
     check("the split keeps Python execution order and multiline values", converted_output == original_output, str(converted_output))
     page.click(".toolbar .stop")
 
