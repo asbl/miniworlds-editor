@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Runner } from '../runtime/runner'
 import { parseIndex, type ApiIndex } from './apiIndex'
-import { loadAnchorIndex, type AnchorIndex } from './manual'
+import { loadAnchorIndex, loadHelpTopics, type AnchorIndex } from './manual'
 
 const cache = new Map<string, ApiIndex>()
 
@@ -42,4 +42,23 @@ export function useAnchorIndex(): AnchorIndex | null {
     }
   }, [])
   return anchors
+}
+
+/**
+ * The topic index of the manual (`help-topics.json`), which the editor ships.
+ * `null` while it loads and when it cannot be read: the console then shows the
+ * hint without a link.
+ */
+export function useHelpTopics(): AnchorIndex | null {
+  const [topics, setTopics] = useState<AnchorIndex | null>(null)
+  useEffect(() => {
+    let stale = false
+    void loadHelpTopics().then((next) => {
+      if (!stale) setTopics(next)
+    })
+    return () => {
+      stale = true
+    }
+  }, [])
+  return topics
 }

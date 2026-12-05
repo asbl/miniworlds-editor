@@ -84,6 +84,7 @@ with sync_playwright() as p:
     check("no traceback", "Traceback" not in played_text(play), played_text(play)[-300:])
     check("it names the withheld picture in the credits", "grauen Feldern" in play.inner_text(".play-credits") or "grau" in play.inner_text(".play-credits"), play.inner_text(".play-credits"))
     check("no touch pad on a desktop", play.locator(".touchpad").count() == 0)
+    play.wait_for_selector('.play[data-presented="true"]', timeout=30000)
     play.locator(".play .world-canvas").click()
     play.keyboard.press("ArrowLeft")
     check("the keyboard reaches the game", eventually(lambda: "KEY" in played_text(play), 8000), played_text(play)[-300:])
@@ -107,10 +108,10 @@ with sync_playwright() as p:
         mobile.wait_for_selector(".play .world-canvas")
         check("a touch screen gets the touch pad", eventually(lambda: mobile.locator(".touchpad").count() == 1, 5000))
         check("the game starts on the phone", eventually(lambda: "Programm gestartet" in played_text(mobile), 150000), played_text(mobile)[-300:])
-        left = mobile.get_by_role("button", name="Links")
-        b = left.bounding_box()
-        mobile.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
-        check("a tap on the pad is a key press in the game", eventually(lambda: "KEY" in played_text(mobile), 8000), played_text(mobile)[-300:])
+        # The startup banner appears before Python has entered the world's event loop.
+        mobile.wait_for_selector('.play[data-presented="true"]', timeout=30000)
+        mobile.get_by_role("button", name="Links").tap()
+        check("a tap on the pad is a key press in the game", eventually(lambda: "KEY" in played_text(mobile), 15000), played_text(mobile)[-300:])
         check("the page fits the phone without sideways scrolling", mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
         phone.close()
 

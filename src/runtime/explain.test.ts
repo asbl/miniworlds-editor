@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { errorNote, explainError, parseFinalError, typoFix } from './explain'
+import { errorNote, explainError, parseFinalError, topicOf, typoFix } from './explain'
 
 const tb = (last: string) => `Traceback (most recent call last):\n  File "/project/classes/Krabbe.py", line 12, in act\n    self.mov(2)\n${last}`
 
@@ -104,5 +104,35 @@ describe('typoFix', () => {
   it('offers nothing without a suggestion', () => {
     expect(typoFix("AttributeError: 'Figur' object has no attribute 'xyz'")).toBeNull()
     expect(typoFix("ZeroDivisionError: division by zero")).toBeNull()
+  })
+})
+
+describe('topicOf', () => {
+  it('names the manual section for the common errors', () => {
+    expect(topicOf(tb("NameError: name 'x' is not defined"))).toBe('error-name')
+    expect(topicOf(tb("UnboundLocalError: cannot access local variable 'x' where it is not associated with a value"))).toBe('error-name')
+    expect(topicOf(tb("AttributeError: 'Actor' object has no attribute 'mov'"))).toBe('error-attribute')
+    expect(topicOf(tb('IndentationError: expected an indented block'))).toBe('error-indent')
+    expect(topicOf(tb("SyntaxError: expected ':'"))).toBe('error-syntax')
+    expect(topicOf(tb("ModuleNotFoundError: No module named 'miniworld'"))).toBe('error-import')
+    expect(topicOf(tb('IndexError: list index out of range'))).toBe('error-index')
+    expect(topicOf(tb("KeyError: 'rot'"))).toBe('error-key')
+    expect(topicOf(tb('ZeroDivisionError: division by zero'))).toBe('error-zero')
+    expect(topicOf(tb('RecursionError: maximum recursion depth exceeded'))).toBe('error-recursion')
+    expect(topicOf(tb("FileNotFoundError: [Errno 2] No such file or directory: 'images/x.png'"))).toBe('error-file')
+    expect(topicOf(tb("pygame.error: No file 'images/x.png' found in working directory '/project'."))).toBe('error-file')
+    expect(topicOf(tb('EOFError: EOF when reading a line'))).toBe('error-input')
+    expect(topicOf(tb("ValueError: invalid literal for int() with base 10: 'drei'"))).toBe('error-value')
+    expect(topicOf(tb('AssertionError'))).toBe('error-assert')
+    expect(topicOf(tb('OverflowError: int too large to convert to float'))).toBe('error-number')
+  })
+  it('separates a method called on the class from other type errors', () => {
+    expect(topicOf(tb("TypeError: Actor.__init__() missing 1 required positional argument: 'self'"))).toBe('error-self')
+    expect(topicOf(tb("TypeError: can only concatenate str (not \"int\") to str"))).toBe('error-type')
+  })
+  it('says nothing for an error the manual does not cover', () => {
+    expect(topicOf(tb('RuntimeError: etwas Eigenes'))).toBeNull()
+    expect(topicOf(tb('pygame.error: video system not initialized'))).toBeNull()
+    expect(topicOf('nur Text')).toBeNull()
   })
 })

@@ -1,0 +1,18 @@
+{
+"error-assert": "tutorial/errors.html#error-assert",
+"error-attribute": "tutorial/errors.html#error-attribute",
+"error-file": "tutorial/errors.html#error-file",
+"error-import": "tutorial/errors.html#error-import",
+"error-indent": "tutorial/errors.html#error-indent",
+"error-index": "tutorial/errors.html#error-index",
+"error-input": "tutorial/errors.html#error-input",
+"error-key": "tutorial/errors.html#error-key",
+"error-name": "tutorial/errors.html#error-name",
+"error-number": "tutorial/errors.html#error-number",
+"error-recursion": "tutorial/errors.html#error-recursion",
+"error-self": "tutorial/errors.html#error-self",
+"error-syntax": "tutorial/errors.html#error-syntax",
+"error-type": "tutorial/errors.html#error-type",
+"error-value": "tutorial/errors.html#error-value",
+"error-zero": "tutorial/errors.html#error-zero"
+}

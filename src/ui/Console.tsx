@@ -4,6 +4,8 @@ import { t, useLang } from '../i18n'
 import { openContextMenu } from './ContextMenu'
 import { linkify, type TraceLocation } from '../runtime/traceback'
 import type { ConsoleLine } from '../runtime/runner'
+import { helpHref } from '../api/manual'
+import { useHelpTopics } from '../api/useApi'
 
 /** Program output; `File "/project/x.py", line N` in tracebacks jumps to the code. */
 export function Console({
@@ -30,7 +32,8 @@ export function Console({
   /** Tabs above provide the header: no toggle row of its own. */
   headless?: boolean
 }) {
-  useLang()
+  const lang = useLang()
+  const topics = useHelpTopics()
   const logId = useId()
   const [expanded, setExpanded] = useState(() => !!waiting || lines.some((line) => line.kind !== 'system'))
   const lastOutput = disclosure ? undefined : lines.findLast((line) => line.kind !== 'system')
@@ -83,23 +86,32 @@ export function Console({
         }}
       >
         {lines.length === 0 && <p class="console-empty">{t('console.empty')}</p>}
-        {lines.map((line) => (
-          <div key={line.id} class={`line ${line.kind}`}>
-            {linkify(line.text).map((segments, row) => (
-              <div key={row}>
-                {segments.map((seg, i) =>
-                  seg.link && onJump ? (
-                    <button type="button" class="trace-link" key={i} title={t('console.jump')} onClick={() => onJump(seg.link as TraceLocation)}>
-                      {seg.text}
-                    </button>
-                  ) : (
-                    <span key={i}>{seg.text}</span>
-                  ),
-                )}
-              </div>
-            ))}
-          </div>
-        ))}
+        {lines.map((line) => {
+          // a hint about an error links to the manual section that explains it
+          const href = helpHref(topics, line.topic, lang)
+          return (
+            <div key={line.id} class={`line ${line.kind}`}>
+              {linkify(line.text).map((segments, row) => (
+                <div key={row}>
+                  {segments.map((seg, i) =>
+                    seg.link && onJump ? (
+                      <button type="button" class="trace-link" key={i} title={t('console.jump')} onClick={() => onJump(seg.link as TraceLocation)}>
+                        {seg.text}
+                      </button>
+                    ) : (
+                      <span key={i}>{seg.text}</span>
+                    ),
+                  )}
+                </div>
+              ))}
+              {href && (
+                <a class="line-manual" href={href} target="_blank" rel="noreferrer" title={t('run.hintManualTitle')}>
+                  {t('run.hintManual')}
+                </a>
+              )}
+            </div>
+          )
+        })}
         {waiting && (
           <form
             class="console-input"
