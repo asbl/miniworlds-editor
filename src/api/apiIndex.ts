@@ -13,6 +13,8 @@ export interface ApiMember {
 export interface ApiClass {
   base: string | null
   kind: 'actor' | 'world'
+  /** Dotted path of the class (`miniworlds.actors.actor.Actor`), the anchor prefix of the manual. */
+  qualname?: string
   members: ApiMember[]
 }
 export interface ApiIndex {

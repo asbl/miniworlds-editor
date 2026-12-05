@@ -36,6 +36,8 @@ export const engineEn: Record<keyof typeof engineDe, string> = {
   'api.kind.property': 'Property',
   'api.noDoc': 'No description available.',
   'api.insertHint': 'The call is inserted at the cursor position.',
+  'api.manual': 'Read it in the manual',
+  'api.manualTitle': 'Open {cls}.{member} in the manual',
   'api.from': 'from {name}',
   'api.noEditor': 'Open a Python file first, to put the call into.',
 

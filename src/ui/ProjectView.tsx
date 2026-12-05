@@ -47,7 +47,7 @@ import { suggestIdeas } from '../tasks/suggest'
 import { LiveSync } from '../live/liveSync'
 import { ApiPanel } from '../api/ApiPanel'
 import { engineBaseOf, snippetFor, usedClassesOf, type ApiMember } from '../api/apiIndex'
-import { useApiIndex } from '../api/useApi'
+import { useAnchorIndex, useApiIndex } from '../api/useApi'
 import { classAtLine, type ModelClass } from '../uml/model'
 import { matchesHandler } from '../events/events'
 import { askEvent } from '../events/reactDialog'
@@ -188,6 +188,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   const classModel = useClassModel({ runner, session, fs, supported: modelSupported, ready: installedVersion !== null && program.state.phase !== 'booting', fileSignal: entries })
   const stale = useStaleClasses(classModel, gf.state.active)
   const apiIndex = useApiIndex(runner, installedVersion, modelSupported)
+  const anchors = useAnchorIndex(lang)
   const cursorClass = classModel.model && cursor ? classAtLine(classModel.model, cursor.path, cursor.line) : null
   const apiStart = apiIndex ? engineBaseOf(classModel.model, apiIndex, cursorClass) : null
   const objectKindOf = useMemo<ObjectKindOf | undefined>(() => {
@@ -433,7 +434,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
           onOpenSnapshot={(snapshot) => void history.openSnapshot(snapshot)}
           onSaveVersion={() => void history.saveVersion()}
           onChanged={() => void refresh()}
-          api={<ApiPanel index={apiIndex} start={apiStart} used={apiUsed} onInsert={insertMember} />}
+          api={<ApiPanel index={apiIndex} start={apiStart} used={apiUsed} anchors={anchors} onInsert={insertMember} />}
           objects={
             <ObjectPanel
               objects={objects}

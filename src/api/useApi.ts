@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Runner } from '../runtime/runner'
+import type { Lang } from '../i18n'
 import { parseIndex, type ApiIndex } from './apiIndex'
+import { loadAnchorIndex, type AnchorIndex } from './manual'
 
 const cache = new Map<string, ApiIndex>()
 
@@ -24,4 +26,25 @@ export function useApiIndex(runner: Runner, version: string | null, supported: b
   }, [runner, version, supported])
   if (!version || !supported) return null
   return cache.get(version) ?? (loaded?.version === version ? loaded.index : null)
+}
+
+/**
+ * The manual's anchor index for a language.
+ *
+ * `null` while the request runs and when the manual cannot be reached (offline,
+ * school network without the docs). The panel then shows plain text instead of a
+ * link, so a missing manual never breaks the editor.
+ */
+export function useAnchorIndex(lang: Lang): AnchorIndex | null {
+  const [anchors, setAnchors] = useState<AnchorIndex | null>(null)
+  useEffect(() => {
+    let stale = false
+    void loadAnchorIndex(lang).then((next) => {
+      if (!stale) setAnchors(next)
+    })
+    return () => {
+      stale = true
+    }
+  }, [lang])
+  return anchors
 }

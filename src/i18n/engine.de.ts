@@ -35,6 +35,8 @@ export const engineDe = {
   'api.kind.property': 'Eigenschaft',
   'api.noDoc': 'Keine Beschreibung vorhanden.',
   'api.insertHint': 'Der Aufruf wird an der Cursorposition eingefügt.',
+  'api.manual': 'Im Handbuch nachlesen',
+  'api.manualTitle': '{cls}.{member} im Handbuch öffnen',
   'api.from': 'von {name}',
   'api.noEditor': 'Öffne zuerst eine Python-Datei, in die der Aufruf soll.',
 
