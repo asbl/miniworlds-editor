@@ -121,8 +121,10 @@ input[type=text], input[type=search], select {
 .sidebar { width: var(--sidebar-w, 250px); max-width: 45%; flex: none; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border); overflow: hidden; }
 .sidebar-tabs { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
 .sidebar-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.sidebar-tabs .tab-list { display: contents; }
-.sidebar-tabs [role=tab] { padding: 8px 12px; color: var(--muted); border-radius: 0; }
+/* in a narrow column the tabs wrap instead of being cut off: every tab stays visible */
+.sidebar-tabs { flex-wrap: wrap; }
+.sidebar-tabs .tab-list { display: flex; flex-wrap: wrap; flex: 1; min-width: 0; }
+.sidebar-tabs [role=tab] { flex: none; padding: 8px 10px; color: var(--muted); border-radius: 0; white-space: nowrap; }
 .sidebar-tabs [role=tab][aria-selected=true] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
 .sidebar-tabs .menu { margin-left: auto; margin-right: 4px; }
 .badge { margin: 6px 8px 0; padding: 2px 8px; font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; align-self: flex-start; }
@@ -276,14 +278,18 @@ input[type=text], input[type=search], select {
 .world-panel.armed .world-canvas { cursor: crosshair; }
 .gf { padding: 6px 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .mw-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.mw-controls > button, .mw-controls .menu-button, .mw-class-buttons button { padding: 3px 10px; border: 1px solid var(--border); }
+.mw-controls > button, .mw-controls .menu-button, .mw-transport > button, .mw-class-buttons button { padding: 3px 10px; border: 1px solid var(--border); }
+/* the three transport actions read as one block: step, run/pause, reset */
+.mw-transport { display: inline-flex; }
+.mw-transport > button + button { margin-left: -1px; }
+.mw-transport > button:first-child { border-radius: 4px 0 0 4px; }
+.mw-transport > button:last-child { border-radius: 0 4px 4px 0; }
+.mw-transport > .primary-ish { background: var(--selected); }
 .mw-class-buttons button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.mw-speed { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; margin-left: auto; color: var(--muted); }
-.mw-speed input { width: 70px; }
-.mw-speed output { min-width: 2.2em; }
+.mw-speed-button { margin-left: auto; font-size: 12px; color: var(--muted); padding: 3px 10px; border: 1px solid var(--border); }
 .mw-info { font-size: 12px; color: var(--muted); }
 .mw-armed { color: var(--fg); background: var(--selected); padding: 2px 6px; border-radius: 4px; margin-top: 2px; }
-.mw-add { display: flex; align-items: baseline; gap: 8px; }
+.mw-add { display: flex; align-items: baseline; gap: 8px; border-top: 1px solid var(--border); padding-top: 5px; }
 .mw-label { font-size: 12px; color: var(--muted); flex: none; }
 .mw-class-buttons { display: flex; flex-wrap: wrap; gap: 4px; max-height: 6.4em; overflow: auto; }
 .mw-class-buttons .count { opacity: 0.7; }
@@ -304,9 +310,26 @@ input[type=text], input[type=search], select {
 .uml-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .uml-tools { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .uml-tools button { padding: 2px 8px; border: 1px solid var(--border); }
+/* the selected actor beside the class list (experiment mode) */
+.actor-card { flex: none; max-height: 13em; overflow: auto; border-bottom: 1px solid var(--border); background: var(--bg); }
+.actor-methods { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; padding: 4px 8px 8px; }
+.actor-methods button { padding: 2px 8px; border: 1px solid var(--border); font-size: 12px; }
+.actor-methods details { flex: 1 0 100%; }
+.actor-methods summary { cursor: pointer; }
+.actor-methods-more { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+/* the world's head above the class list (experiment mode) */
+.world-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.world-strip-state { font-weight: 600; }
+.world-strip-setup { color: var(--muted); }
+.world-strip-actions { display: flex; gap: 4px; margin-left: auto; }
+.world-strip-actions button { padding: 2px 8px; border: 1px solid var(--border); font-size: 12px; }
 .class-quick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--bg); }
 .class-quick-actions strong { flex: 1 0 100%; overflow-wrap: anywhere; font-size: 12px; }
 .class-quick-actions button { padding: 3px 8px; border: 1px solid var(--border); font-size: 12px; }
+/* no world to put an actor into: the class list says where one starts */
+.uml-world-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--notice-bg); color: var(--notice-fg); font-size: 12px; }
+.uml-world-hint span { flex: 1 1 12em; }
+.uml-world-hint button { padding: 3px 8px; border: 1px solid var(--accent); font-size: 12px; }
 .uml-note { margin: 6px 10px 0; }
 .error-text { color: var(--danger); }
 .uml-scroll { overflow: auto; flex: 1; padding: 6px; }
@@ -330,7 +353,9 @@ input[type=text], input[type=search], select {
 .uml-stereo { font-size: 9px; color: var(--muted); }
 .uml-name { font-weight: 600; }
 .uml-img { position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; object-fit: contain; }
-.uml-count { position: absolute; right: 4px; top: 2px; font-size: 10px; background: #f59e0b; color: #1d1f21; border-radius: 8px; padding: 0 5px; }
+.uml-place { flex: none; min-width: 26px; min-height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 0; color: var(--accent); font-weight: 700; line-height: 1; }
+.uml-place:hover:not(:disabled) { background: var(--hover); }
+.uml-count { display: inline-block; margin-left: 4px; font-size: 10px; font-weight: 500; background: #f59e0b; color: #1d1f21; border-radius: 8px; padding: 0 5px; white-space: nowrap; }
 .uml-attrs, .uml-methods { list-style: none; margin: 0; padding: 3px 0; border-top: 1px solid var(--border); }
 .uml-item { display: block; width: 100%; text-align: left; padding: 0 6px; height: 17px; font: 11px/17px ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 0; }
 .uml-item.event { color: var(--accent); }
@@ -414,6 +439,7 @@ input[type=text], input[type=search], select {
   button, .menu-button, .tab-name, .tab-close, .tree .row-main { min-height: 40px; }
   .toolbar .run { min-height: 40px; }
   .menu-items button { min-height: 44px; }
+  .world-paused-close { min-width: 24px; }
 }
 .shell.embed .brand { font-size: 0.9em; }
 /* editor chrome that follows the scheme (CodeMirror's defaults are light-only and fail the contrast rule on dark) */
@@ -471,7 +497,8 @@ input[type=text], input[type=search], select {
 /* guide lines over the world, and the live inspector */
 .guides-layer { position: absolute; left: 0; top: 0; pointer-events: none; }
 .mouse-pos { font-variant-numeric: tabular-nums; }
-.inspector-slot { height: 9.5em; overflow: auto; border-bottom: 1px solid var(--border); }
+.inspector-slot { overflow: auto; border-bottom: 1px solid var(--border); }
+.inspector-slot.filled { height: 9.5em; }
 .inspector-hint { margin: 0; padding: 8px 10px; }
 .inspector { padding: 6px 10px; font-size: 13px; }
 .inspector-head { display: flex; align-items: baseline; gap: 8px; }
@@ -501,17 +528,39 @@ input[type=text], input[type=search], select {
 /* The world uses the remaining height and keeps a minimum space when its tools or drawer need room. */
 .world-panel { overflow: auto; }
 .world-panel > * { flex: none; }
-.world-panel > .world-stage { flex: 1 0 clamp(120px, 42%, 360px); container-type: size; }
+.world-panel > .world-stage { flex: 1 1 clamp(120px, 42%, 360px); container-type: size; }
 .world-panel > .world-stage.popped { flex: none; container-type: normal; }
 /* with the editing tools the world hangs from the top: lines that appear below it then do not push it around */
 .world-stage.editable:not(:fullscreen) { align-items: start; }
 .world-stage:not(:fullscreen) .world-canvas { display: block; width: min(100cqw, calc(100cqh * var(--ar))); }
 .world-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-.world-drawer .console-head { justify-content: flex-start; flex-wrap: wrap; gap: 4px; padding: 4px 8px; }
-.world-drawer .console-toggle, .world-drawer .tasks-toggle { flex: none; padding: 4px 8px; text-align: left; }
-.world-drawer .console-actions { margin-inline-start: auto; }
-.world-drawer button[aria-expanded=true] { color: var(--fg); background: var(--selected); }
-.world-drawer .console-lines, .world-drawer .tasks { max-height: clamp(120px, 32dvh, 280px); background: var(--bg); }
+/* console, tasks and the trace as tabs: one box that scrolls inside, so the panel never scrolls as a whole */
+.world-bottom { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 40%; border-top: 1px solid var(--border); }
+.world-bottom-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; padding: 2px 6px; border-bottom: 1px solid var(--border); }
+.world-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.world-tabs [role=tab] { padding: 4px 8px; font-size: 12px; color: var(--muted); border-radius: 4px; }
+.world-tabs [role=tab][aria-selected=true] { color: var(--fg); background: var(--selected); }
+.world-tabs-actions { display: flex; gap: 2px; margin-left: auto; }
+.world-tabs-actions button { padding: 1px 8px; font-size: 12px; }
+.world-tab-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+.world-tab-body[hidden], .world-tab-body .tasks[hidden] { display: none; }
+.world-tab-body .tasks, .world-tab-body .trace-bare { flex: 1; min-height: 0; overflow: auto; }
+/* on a phone every bar costs a row of the canvas: the tab bar and the actor buttons keep one row and scroll sideways */
+@media (pointer: coarse) {
+  .world-bottom-head, .world-tabs { flex-wrap: nowrap; }
+  .world-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+  .world-tabs-actions { flex: none; }
+  .mw-add { flex-wrap: nowrap; }
+  .mw-class-buttons { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: none; }
+  /* the mode row and the note cost rows of the world: one line each, tight against the edges */
+  .world-mode { padding: 2px 8px; }
+  /* nothing selected: the hint to click a figure is what a phone can spare least */
+  .inspector-slot:not(.filled) { display: none; }
+}
+/* a narrow phone: "Zurücksetzen" as the arrow alone, so the transport fits in one row (its name stays for assistive tech) */
+@media (pointer: coarse) and (max-width: 480px) {
+  .mw-long { display: none; }
+}
 
 /* share dialog */
 .share-images { margin: 6px 0 10px; }
@@ -661,6 +710,8 @@ input[type=text], input[type=search], select {
 .api-detail-hint { margin: 0; }
 .api-add { align-self: flex-start; padding: 5px 12px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); font-weight: 600; }
 .api-add:hover:not(:disabled) { filter: brightness(1.1); }
+.api-manual { align-self: flex-start; color: var(--accent); text-decoration: underline; }
+.api-manual:hover { text-decoration: none; }
 
 /* ---- costumes and animation ---- */
 .costume-main { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
@@ -818,6 +869,10 @@ summary:hover { background: var(--hover); }
 .experiment-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px; padding: 8px 10px; border: 1px dashed var(--accent); border-radius: 6px; background: var(--notice-bg); color: var(--notice-fg); }
 .experiment-hint span { flex: 1 1 14em; font-size: 0.92em; }
 .experiment-hint .primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.world-paused-hint { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 8px 0; padding: 6px 34px 6px 10px; border: 1px solid var(--accent); border-radius: 6px; background: var(--notice-bg); color: var(--notice-fg); }
+.world-paused-text { flex: 1 1 12em; font-size: 0.92em; }
+.world-paused-close { position: absolute; top: 2px; right: 4px; padding: 0 7px; font-size: 16px; line-height: 1.3; color: var(--muted); border-radius: 4px; }
+.world-paused-close:hover { color: var(--fg); background: var(--hover); }
 .cm-error-note { box-sizing: border-box; }
 .cm-error-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cm-error-actions button { font-size: 12px; padding: 2px 8px; }

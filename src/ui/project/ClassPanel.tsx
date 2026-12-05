@@ -6,6 +6,8 @@ import type { ProjectKind } from '../../project/manifest'
 import { imageSize, mimeOf } from '../../miniworlds/imageLibrary'
 import { recordSource, type ImageSource } from '../../miniworlds/provenance'
 import type { useMiniworlds, useMiniworldsMeta } from '../../miniworlds/useMiniworlds'
+import { ActorCard } from '../../miniworlds/ActorCard'
+import { WorldStrip } from '../../miniworlds/WorldStrip'
 import { classAtLine, classSource as modelClassSource, type Member, type ModelClass } from '../../uml/model'
 import { UmlDiagram } from '../../uml/UmlDiagram'
 import type { useClassModel } from '../../uml/useModel'
@@ -46,10 +48,16 @@ interface Props {
   onRenameClass: (info: ModelClass) => void
   /** "React to …": add a method for an event to this class. */
   onReact: (info: ModelClass) => void
+  /** Insert generated code at the editor's cursor ("save the world" in the world head). */
+  onInsert?: (code: string) => void
+  /** Switch to the experiment mode, the only place where a world starts (missing when already there). */
+  onStartWorld?: () => void
+  /** The experiment mode is on: the class list can offer the placing tools as soon as the world runs. */
+  experimenting?: boolean
 }
 
 /** The class diagram of the project with its tools: show a class, add a new one or a subclass, choose an image. */
-export function ClassPanel({ view, fs, editable, session, entries, kind, classModel, gf, metaApi, cursor, stale, fired, refresh, onNewClass, onRenameClass, onReact }: Props) {
+export function ClassPanel({ view, fs, editable, session, entries, kind, classModel, gf, metaApi, cursor, stale, fired, refresh, onNewClass, onRenameClass, onReact, onInsert, onStartWorld, experimenting }: Props) {
   const { details, setDetails, picked: pickedClass, setPicked: setPickedClass } = view
   const [imageFor, setImageFor] = useState<string | null>(null)
   const [costumesFor, setCostumesFor] = useState<string | null>(null)
@@ -157,12 +165,15 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
   }
 
   const selectedClass = editable ? classModel.model?.classes.find((c) => c.name === pickedClass) : undefined
+  // an actor class exists, but no world to put one into: the one situation where "place" has nowhere to go
+  const waitingForWorld = !gf.state.active && !!classModel.model?.classes.some((c) => c.kind === 'actor') && (!!experimenting || !!onStartWorld)
   const toolbarClass = toolbarFor ? classModel.model?.classes.find((x) => x.name === toolbarFor) : undefined
   const costumeClass = costumesFor ? classModel.model?.classes.find((x) => x.name === costumesFor) : undefined
   const imageClass = imageFor ? classModel.model?.classes.find((x) => x.name === imageFor) : undefined
 
   return (
     <div class="uml-panel">
+      {gf.state.active && <WorldStrip controller={gf.controller} state={gf.state} onInsert={onInsert} />}
       <div class="uml-tools">
         <label class="inline small">
           <input type="checkbox" checked={details} onChange={(e) => setDetails(e.currentTarget.checked)} />
@@ -172,9 +183,28 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
           {t('uml.newClass')}
         </button>
       </div>
+      {waitingForWorld && (
+        <div class="uml-world-hint" role="note">
+          <span>{t(experimenting ? 'uml.noWorldHintRun' : 'uml.noWorldHint')}</span>
+          {onStartWorld && (
+            <button type="button" onClick={onStartWorld}>{t('experiment.start')}</button>
+          )}
+        </div>
+      )}
       {selectedClass && (selectedClass.kind === 'actor' || selectedClass.kind === 'world') && (
         <div class="class-quick-actions" role="group" aria-label={selectedClass.name}>
           <strong>{selectedClass.name}</strong>
+          {selectedClass.kind === 'actor' && gf.state.active && (
+            <button
+              type="button"
+              class="place"
+              aria-pressed={gf.state.armed?.cls === selectedClass.name}
+              title={t('uml.actions.placeHint')}
+              onClick={() => void gf.controller.arm(gf.state.armed?.cls === selectedClass.name ? null : selectedClass.name)}
+            >
+              {t('uml.actions.place', { name: selectedClass.name })}
+            </button>
+          )}
           <button type="button" onClick={() => onReact(selectedClass)}>{t('uml.actions.react')}</button>
           {selectedClass.kind === 'actor' ? (
             <button type="button" onClick={() => setCostumesFor(selectedClass.name)}>{t('uml.actions.costumes')}</button>
@@ -183,6 +213,7 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
           )}
         </div>
       )}
+      {gf.state.selected && <ActorCard key={gf.state.selected.handle} controller={gf.controller} state={gf.state} />}
       {classModel.status !== 'ready' && <p class="muted small uml-note">{t(`uml.${classModel.status}` as const)}</p>}
       {classModel.model && classModel.model.errors.length > 0 && (
         <p class="uml-note small error-text">{t('uml.syntaxFiles', { files: classModel.model.errors.map((e) => e.file).join(', ') })}</p>
@@ -199,6 +230,7 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
             onSelect={onSelect}
             onMember={onMember}
             onMenu={onMenu}
+            onPlace={gf.state.active ? (name) => void gf.controller.arm(name) : undefined}
           />
         )}
       </div>

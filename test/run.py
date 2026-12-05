@@ -35,6 +35,11 @@ def console(page):
     return page.inner_text(".console-lines")
 
 
+def console_tab(page):
+    """The console's tab in the drawer below the world (found by its role, not by an id)."""
+    return page.get_by_role("tab", name="Konsole", exact=True)
+
+
 def status(page):
     return page.inner_text(".world-status")
 
@@ -109,7 +114,13 @@ with sync_playwright() as p:
     page.goto(URL)
     page.wait_for_selector(".cm-content")
 
-    check("empty console starts collapsed", page.locator(".console-toggle").get_attribute("aria-expanded") == "false")
+    check("empty console starts collapsed", console_tab(page).get_attribute("aria-expanded") == "false")
+    check("the collapsed drawer has a keyboard entry point", console_tab(page).get_attribute("tabindex") == "0")
+    console_tab(page).focus()
+    page.keyboard.press("Enter")
+    check("keyboard opens the console", console_tab(page).get_attribute("aria-expanded") == "true")
+    page.keyboard.press("Enter")
+    check("keyboard closes the console", console_tab(page).get_attribute("aria-expanded") == "false")
 
     # --- boot, first run of the starter project
     t0 = time.time()
@@ -148,9 +159,24 @@ with sync_playwright() as p:
     eventually(lambda: "Bereit" in status(page), 10000)
 
     # Closing the console is a layout choice; a new error must reveal it again.
-    if page.locator(".console-toggle").get_attribute("aria-expanded") == "true":
-        page.locator(".console-toggle").click()
+    if console_tab(page).get_attribute("aria-expanded") == "true":
+        console_tab(page).click()
     check("console can be collapsed", page.locator(".console-lines").is_hidden())
+
+    # A console closed by hand stays closed while the program keeps printing (a new run lifts that again).
+    set_main(page, 'import time\nfor i in range(40):\n    print("zeile", i, flush=True)\n    time.sleep(0.2)\n')
+    run(page)
+    check("printing opens the console", eventually(lambda: "zeile 1" in console(page), 30000), console(page)[-200:])
+    console_tab(page).click()
+    check("the console closes while the program prints", page.locator(".console-lines").is_hidden())
+    page.wait_for_timeout(1500)
+    check("further output leaves a hand-closed console closed", page.locator(".console-lines").is_hidden(), console(page)[-120:])
+    ended = eventually(lambda: "Bereit" in status(page), 30000)
+    check("the console stays closed when the run ends", ended and page.locator(".console-lines").is_hidden())
+    run(page)
+    check("the next run opens it on its own", eventually(lambda: page.locator(".console-lines").is_visible(), 20000))
+    page.click(".toolbar .run.stop")
+    eventually(lambda: "Bereit" in status(page), 15000)
 
     # --- error in main.py: traceback, jump and mark
     set_main(page, 'import miniworlds as mw\nx = 1\nraise ValueError("boom")\n')
@@ -198,8 +224,8 @@ with sync_playwright() as p:
     page.click(".toolbar .run.stop")
     eventually(lambda: "Bereit" in status(page), 10000)
 
-    if page.locator(".console-toggle").get_attribute("aria-expanded") == "true":
-        page.locator(".console-toggle").click()
+    if console_tab(page).get_attribute("aria-expanded") == "true":
+        console_tab(page).click()
 
     # --- input() waits for a line in the console (details in test/input.py)
     set_main(page, 'name = input("Name? ")\nprint("hi", name)\n')

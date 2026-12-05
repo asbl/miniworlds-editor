@@ -193,6 +193,25 @@ describe('MiniworldsController', () => {
       expect(t.controller.state.paused).toBe(false)
     })
 
+    it('a new selection shows no values until the refresh answers', async () => {
+      const first = t.w.add('Krabbe', 100, 100)
+      const second = t.w.add('Krabbe', 200, 200)
+      await t.controller.select(first.handle)
+      expect(t.controller.state.inspection?.fields).toEqual({ zaehler: '3' })
+      const earlier = await t.w.client.inspect(first.handle)
+      let finish = () => {}
+      const inspected = new Promise<typeof earlier>((resolve) => { finish = () => resolve(earlier) })
+      vi.spyOn(t.w.client, 'inspect').mockReturnValueOnce(inspected)
+      const pending = t.controller.select(second.handle)
+      await vi.waitFor(() => expect(t.controller.state.selected?.handle).toBe(second.handle))
+      expect(t.controller.state.inspection).toBeNull()
+      await t.controller.select(null)
+      finish()
+      await pending
+      expect(t.controller.state.selected).toBeNull()
+      expect(t.controller.state.inspection).toBeNull()
+    })
+
     it('the selection ends when the actor is gone', async () => {
       const krabbe = t.w.add('Krabbe', 100, 100)
       await t.controller.select(krabbe.handle)

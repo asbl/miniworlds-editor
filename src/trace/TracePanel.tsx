@@ -13,17 +13,7 @@ export function TracePanel({ trace, running, onJump }: { trace: TraceView; runni
   const rows = trace.store.list()
   const ignored = trace.store.ignored()
   return (
-    <details class="trace" open={ignored.length > 0 ? true : undefined}>
-      <summary>
-        {t('trace.title')}
-        <span class="muted"> · {t('trace.count', { n: rows.length })}</span>
-        {ignored.length > 0 && (
-          <span class="trace-warn" title={t('trace.ignoredTitle')}>
-            {' '}
-            ⚠ {ignored.length}
-          </span>
-        )}
-      </summary>
+    <div class="trace trace-bare">
       {rows.length === 0 && ignored.length === 0 && <p class="muted small trace-empty">{running ? t('trace.waiting') : t('trace.empty')}</p>}
       {ignored.map((row) => {
         const info = describeIgnored(row)
@@ -66,6 +56,6 @@ export function TracePanel({ trace, running, onJump }: { trace: TraceView; runni
           {t('trace.reset')}
         </button>
       )}
-    </details>
+    </div>
   )
 }

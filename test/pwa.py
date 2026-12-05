@@ -75,6 +75,7 @@ with sync_playwright() as p:
     text = open(sw_path).read()
     open(sw_path, "w").write(re.sub(r"const VERSION = '[0-9a-f]+'", "const VERSION = 'newbuild00000'", text))
     server.start()
+    context.set_offline(False)
     other = context.new_page()  # a second tab of the same classroom
     other.add_init_script(FILES_FIRST)
     other.goto(URL)

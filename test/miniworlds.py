@@ -47,7 +47,7 @@ def info(page):
 
 
 def actors(page):
-    m = re.search(r"(\d+) Figuren", info(page))
+    m = re.search(r"(\d+) Figur", info(page))
     return int(m.group(1)) if m else -1
 
 
@@ -107,6 +107,21 @@ with sync_playwright() as p:
     check("actor classes offered", "+ Figur" in page.inner_text(".mw-class-buttons"))
     check("world classes are not offered as actors", "Spielfeld" not in page.inner_text(".mw-class-buttons"))
 
+    # --- the sidebar is the actor palette in this mode
+    page.get_by_role("tab", name="Klassen").click()
+    strip = page.locator(".world-strip")
+    check("the class column shows the world's state", strip.count() == 1 and "Schritt 0" in strip.inner_text(), strip.inner_text() if strip.count() else "none")
+    check("the class column states the start setup", "Startaufstellung" in strip.inner_text(), strip.inner_text())
+    check("the world can be saved from the class column", strip.get_by_role("button", name="Welt speichern …").is_enabled())
+    check("only the project's actor class carries a plus", page.locator(".uml-box.actor:not(.lib) .uml-place").count() == 1, page.locator(".uml-place").count())
+    page.locator(".uml-box.actor:not(.lib) .uml-place").click()
+    check("the plus arms the class for placing", eventually(lambda: page.locator(".mw-armed").count() == 1, 5000))
+    page.locator(".world-canvas").press("Escape")
+    page.locator(".uml-box.actor:not(.lib) .uml-head").click()
+    quick = page.locator(".class-quick-actions")
+    check("a picked actor class offers placing", eventually(lambda: quick.get_by_role("button", name="+ Figur setzen").count() == 1, 5000), quick.inner_text() if quick.count() else "none")
+    page.get_by_role("tab", name="Dateien").click()
+
     # --- act / run / pause / speed
     page.get_by_role("button", name="Schritt", exact=True).click()
     check("act advances one frame", eventually(lambda: frame(page) == 1), info(page))
@@ -134,6 +149,10 @@ with sync_playwright() as p:
     px, py = at(page, 300, 80)
     page.mouse.click(px, py)
     check("click places the armed class", eventually(lambda: actors(page) == 3), info(page))
+    page.get_by_role("tab", name="Klassen").click()
+    check("the class column shows the placed actor", eventually(lambda: page.locator(".actor-card").count() == 1, 8000))
+    check("its methods are buttons beside the class list", eventually(lambda: page.locator(".actor-methods button").count() > 0, 10000), page.locator(".actor-card").inner_text() if page.locator(".actor-card").count() else "none")
+    page.get_by_role("tab", name="Dateien").click()
     page.locator(".mw-class-buttons button", has_text="+ Figur").click()
     page.wait_for_function("document.querySelector('.gf')?.innerText.includes('Klicke in die Welt')")  # arming is asynchronous
     page.keyboard.down("Shift")
@@ -177,14 +196,14 @@ with sync_playwright() as p:
 
     # --- start setup is remembered and replayed on reset
     check("journal file is written", eventually(lambda: "miniworlds.json" in page.locator(".tree").inner_text(), 5000))
-    check("setup steps counted", re.search(r"Startaufstellung: \d+ Schritte", more(page)) is not None)
+    check("setup steps counted", re.search(r"Startaufstellung: \d+ Schritt", more(page)) is not None)
     page.get_by_role("button", name="Zurücksetzen").click()
     check("reset replays the setup", eventually(lambda: "Startaufstellung wiederhergestellt" in console(page), 40000), console(page)[-300:])
     check("same number of actors after reset", eventually(lambda: actors(page) == 4, 10000), info(page))
     more(page, "Aufstellung leeren")
     check("clearing the setup reloads the plain world", eventually(lambda: actors(page) == 1, 40000), info(page))
     # miniworlds.json stays (it holds the ideas the editor suggests); the cleared setup is what must be gone
-    check("cleared setup is no longer counted", eventually(lambda: re.search(r"Startaufstellung: \d+ Schritte", more(page)) is None, 5000))
+    check("cleared setup is no longer counted", eventually(lambda: re.search(r"Startaufstellung: \d+ Schritt", more(page)) is None, 5000))
 
     # --- late edits (after the first frame) are not recorded
     page.get_by_role("button", name="Schritt", exact=True).click()
@@ -231,7 +250,7 @@ with sync_playwright() as p:
     check("diagram lists user and miniworlds classes", eventually(lambda: page.locator(".uml-box").count() >= 4, 20000), page.locator(".uml-box").count())
     check("miniworlds classes are marked as library", page.locator(".uml-box.lib").count() >= 2)
     figur = page.locator(".uml-box", has=page.locator(".uml-name", has_text="Figur"))
-    check("living objects are counted per class", eventually(lambda: "1×" in figur.inner_text(), 10000), figur.inner_text())
+    check("living objects are counted per class", eventually(lambda: "1 Figur" in figur.inner_text(), 10000), figur.inner_text())
     check("attributes and methods are listed", "fill_color" in figur.inner_text() and "__init__(position)" in figur.inner_text(), figur.inner_text())
     figur.locator(".uml-head").click()
     check("class click opens its source", eventually(lambda: "classes/Figur.py" in page.locator(".tab.active").inner_text(), 5000))

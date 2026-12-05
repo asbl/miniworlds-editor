@@ -20,7 +20,7 @@ export interface MiniworldsEnv {
   note(text: string, kind?: 'system' | 'stderr'): void
   ui: MiniworldsUi
   /** Texts for notes (the controller does not know the language). */
-  text(key: 'replayed' | 'replayedSkipped' | 'setupKept', params?: Record<string, string | number>): string
+  text(key: 'replayed' | 'replayedSkipped' | 'setupKept' | 'setupKeptOne', params?: Record<string, string | number>): string
 }
 
 export interface MiniworldsState {
@@ -76,6 +76,7 @@ export class MiniworldsController {
   private guides = false
   private trackMoves = false
   private tracker = new FactTracker()
+  private selectionRequest = 0
   /** The primary button is down: a quick tap can release it while `pickAt` is still answering. */
   private pressed = false
 
@@ -132,6 +133,7 @@ export class MiniworldsController {
 
   /** The program ended or was stopped. */
   onEnded(): void {
+    this.selectionRequest++
     this.drag = null
     this.set({ ...INITIAL, speedIndex: this.state.speedIndex, classes: this.state.classes, facts: this.tracker.facts }) // the facts of the last run stay (a task done is done)
   }
@@ -167,12 +169,14 @@ export class MiniworldsController {
    * on, all actors. One snapshot serves both; nothing is fetched when nothing is watched.
    */
   private async refreshWatch(): Promise<void> {
+    const request = this.selectionRequest
     const sel = this.state.selected
     if (!sel && !this.guides && !this.trackMoves) {
       if (this.state.actorList.length > 0 || this.state.inspection) this.set({ actorList: [], inspection: null })
       return
     }
     const { actors } = await this.client.snapshot()
+    if (request !== this.selectionRequest || sel?.handle !== this.state.selected?.handle) return
     if (this.trackMoves) this.tracker.actors(actors, this.state.frame)
     const selected = sel ? (actors.find((a) => a.handle === sel.handle) ?? null) : null
     let inspection: Inspection | null = null
@@ -183,7 +187,8 @@ export class MiniworldsController {
         /* the actor vanished between the two calls; the next poll clears the selection */
       }
     }
-    if (selected && this.tracker.selected(selected.cls)) this.set({ facts: this.tracker.facts })
+    if (request !== this.selectionRequest || sel?.handle !== this.state.selected?.handle) return
+    if (selected) this.tracker.selected(selected.cls)
     this.set({ selected, inspection, actorList: this.guides ? actors : [], facts: this.tracker.facts })
   }
 
@@ -230,7 +235,8 @@ export class MiniworldsController {
     const journal = await fromWorld(this.client)
     this.env.setMeta({ ...this.env.getMeta(), journal })
     this.set({ lateEdit: false })
-    this.env.note(this.env.text('setupKept', { count: journal.length - 1 }))
+    const actors = journal.length - 1
+    this.env.note(this.env.text(actors === 1 ? 'setupKeptOne' : 'setupKept', { n: actors }))
   }
 
   clearSetup(): void {
@@ -281,10 +287,18 @@ export class MiniworldsController {
 
   /** Select an actor by handle (or clear the selection). */
   async select(handle: string | null): Promise<void> {
+    const request = ++this.selectionRequest
     if (!handle) return void this.set({ selected: null, inspection: null })
     const { actors } = await this.client.snapshot()
-    this.set({ selected: actors.find((a) => a.handle === handle) ?? null })
-    if (!this.drag) await this.refreshWatch() // fields right away, not at the next poll
+    if (request !== this.selectionRequest) return
+    this.take(actors.find((a) => a.handle === handle) ?? null)
+    if (!this.drag) await this.refreshWatch()
+  }
+
+  /** Take over the selection (the same actor keeps its values, a different one starts without). */
+  private take(selected: ActorInfo | null): void {
+    const same = selected !== null && selected.handle === this.state.selected?.handle
+    this.set({ selected, ...(same ? {} : { inspection: null }) })
   }
 
   async pickAt(x: number, y: number): Promise<ActorInfo | null> {
@@ -305,9 +319,11 @@ export class MiniworldsController {
       if (!shift) this.set({ armed: null })
       return true
     }
+    const request = ++this.selectionRequest
     this.pressed = true
     const actor = await this.pickAt(x, y)
-    this.set({ selected: actor, ...(actor ? {} : { inspection: null }) })
+    if (request !== this.selectionRequest) return true
+    this.take(actor)
     this.drag = actor && this.pressed ? { handle: actor.handle, dx: x - actor.x, dy: y - actor.y, pending: null, inflight: false, moved: false } : null
     return true
   }

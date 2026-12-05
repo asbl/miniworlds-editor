@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Runner } from '../runtime/runner'
 import { parseIndex, type ApiIndex } from './apiIndex'
+import { loadAnchorIndex, type AnchorIndex } from './manual'
 
 const cache = new Map<string, ApiIndex>()
 
@@ -24,4 +25,21 @@ export function useApiIndex(runner: Runner, version: string | null, supported: b
   }, [runner, version, supported])
   if (!version || !supported) return null
   return cache.get(version) ?? (loaded?.version === version ? loaded.index : null)
+}
+
+/**
+ * The manual's anchor index. While the editor loads it, the panel shows plain text.
+ */
+export function useAnchorIndex(): AnchorIndex | null {
+  const [anchors, setAnchors] = useState<AnchorIndex | null>(null)
+  useEffect(() => {
+    let stale = false
+    void loadAnchorIndex().then((next) => {
+      if (!stale) setAnchors(next)
+    })
+    return () => {
+      stale = true
+    }
+  }, [])
+  return anchors
 }

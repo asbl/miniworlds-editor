@@ -59,6 +59,11 @@ export function t(key: MessageKey, params?: Record<string, string | number>, lan
   return params ? text.replace(/\{(\w+)\}/g, (m, name: string) => (name in params ? String(params[name]) : m)) : text
 }
 
+/** Translate a count: `one` for exactly 1, `many` otherwise; both texts get `{n}`. */
+export function count(one: MessageKey, many: MessageKey, n: number): string {
+  return t(n === 1 ? one : many, { n })
+}
+
 /** Re-render the calling component when the language changes. */
 export function useLang(): Lang {
   const [lang, setLocal] = useState(current)
