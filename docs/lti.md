@@ -20,14 +20,14 @@ Noten (AGS) oder Kurslisten (Names & Roles). Er ist ein Krypto- und Weiterleitun
 
 - Codes liegen im **Backend**. `/api/claim` löst einen Code ein und liefert ein Bearer-Token; wird ein
   **Vorlagencode** (`template_once`) eingelöst, entsteht eine eigene Kopie und die Antwort enthält
-  `personal_code` ([play_api.py:44](../miniworlds-editor-backend/app/routes/play_api.py:44) i.V.m. dem Fork des Backends;
-  die Erzeugung solcher Codes steht in [teacher_api.py:100](../miniworlds-editor-backend/app/routes/teacher_api.py:100)).
+  `personal_code` (Backend-Repository, `app/routes/play_api.py` i.V.m. dem Fork des Backends;
+  die Erzeugung solcher Codes steht in `app/routes/teacher_api.py`).
 - Der Editor kann mit `?project-code=1` direkt den Code-Dialog öffnen
-  ([src/ui/App.tsx:424](../../src/ui/App.tsx:424)); ein Code **in** der URL ist heute nicht vorgesehen.
+  ([src/ui/App.tsx](../src/ui/App.tsx), `project-code`); ein Code **in** der URL ist heute nicht vorgesehen.
 - Eingebettet (`?embed=1`) läuft eine eigene App **ohne Backend/Code-Dialog**
-  ([src/embed/EmbedApp.tsx:88](../../src/embed/EmbedApp.tsx:88)); `docs/embed.md` nennt nur `load`, `get-files`, `submit`.
+  ([src/embed/EmbedApp.tsx](../src/embed/EmbedApp.tsx)); `docs/embed.md` nannte damals nur `load`, `get-files`, `submit` (seit Dezember 2026 auch `run` und `stop`).
 - Die Namenszuordnung (Code ↔ Person) bleibt bewusst **nur im Browser der Lehrkraft**
-  ([teacher.js:297](../miniworlds-editor-backend/app/static/teacher.js:297)).
+  (Backend-Repository, `app/static/teacher.js`).
 
 **Wichtige Randbedingung:** Moodle kann benutzerdefinierte Profilfelder bei einem LTI-Launch **nicht**
 als `custom`-Parameter einsetzen (offener Moodle-Ticket MDL-69181; im Forum 2025 erneut bestätigt).
