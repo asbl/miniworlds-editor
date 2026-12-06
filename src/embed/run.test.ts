@@ -89,6 +89,14 @@ describe('RunReporter', () => {
     expect(sent).toEqual([{ type: 'run-finished', id: 'r2', status: 'notstarted', ms: expect.any(Number), error: 'Keine Startdatei.' }])
   })
 
+  it('gives a reason for notstarted even when the editor had none', async () => {
+    const runner = new FakeRunner()
+    const sent: Outgoing[] = []
+    const handle: ProgramApi = { run: async () => ({ status: 'notstarted' }), stop: async () => {} }
+    await new RunReporter(runner, (m) => sent.push(m), () => handle).run('r2b')
+    expect(sent).toEqual([{ type: 'run-finished', id: 'r2b', status: 'notstarted', ms: expect.any(Number), error: expect.stringContaining('did not start') }])
+  })
+
   it('refuses a second run while one is going, and a run without a project', async () => {
     const runner = new FakeRunner()
     const sent: Outgoing[] = []
