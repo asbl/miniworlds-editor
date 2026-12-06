@@ -1,10 +1,16 @@
 import type { Lang } from '../i18n'
+import { parseFinalError } from './traceback'
 
 /**
- * A plain-language explanation for the error at the end of a traceback ("name 'x' is not defined" -> "typo? ..."),
- * for pupils who cannot yet read Python's messages. Rules look at the exception type and message; no explanation is
- * better than a wrong one. Every rule gives a short title (the heading of the error card in the editor) and the
- * longer advice text.
+ * The second layer of plain-language help for errors, behind `explain.ts`: a table of rules on "Type: message" with
+ * their texts inline. `explain.ts` answers first (its texts live in the catalogs and know the project, e.g. the
+ * classes/ folder); a rule here is reached only when it had nothing to say. That is why this table has no rules for
+ * SyntaxError, IndentationError, TabError, IndexError, KeyError, ZeroDivisionError and RecursionError: `explain.ts`
+ * always answers those. The rules for names, attributes, imports and the common TypeError/ValueError messages stay as
+ * a fallback for the variants its patterns do not match (a `<lambda>()`, a dotted module name, ...).
+ * No explanation is better than a wrong one. Every rule gives a short title (the heading of the error card in the
+ * editor) and the longer advice text; `explain.test.ts` checks that both layers together still explain the
+ * messages pupils meet most.
  */
 type Text = Record<Lang, string>
 interface Rule {
@@ -22,20 +28,6 @@ const short = (name: string | undefined) => (name ?? '').replace(/^.*\./, '')
 const qe = (s: string | undefined) => `"${s ?? ''}"`
 
 const RULES: Rule[] = [
-  // ---- syntax
-  R(/^SyntaxError: expected ':'/, { de: 'Doppelpunkt fehlt', en: 'Colon missing' }, () => ({ de: 'Am Ende der Zeile fehlt ein Doppelpunkt „:“ (nach if, else, for, while, def, class).', en: 'A colon ":" is missing at the end of the line (after if, else, for, while, def, class).' })),
-  R(/^SyntaxError: '([(\[{])' was never closed/, { de: 'Klammer nicht geschlossen', en: 'Bracket never closed' }, (m) => ({ de: `Die Klammer ${q(m[1])} wurde nie geschlossen. Prüfe auch die Zeilen darunter.`, en: `The bracket ${qe(m[1])} was never closed. Check the lines below as well.` })),
-  R(/^SyntaxError: unterminated string literal/, { de: 'Text nicht abgeschlossen', en: 'Unterminated string' }, () => ({ de: 'Ein Text beginnt mit Anführungszeichen, endet aber nicht damit. Setze am Ende der Zeile das passende Anführungszeichen.', en: 'A text starts with a quotation mark but never ends with one. Add the matching quotation mark at the end of the line.' })),
-  R(/^SyntaxError: Missing parentheses in call to 'print'/, { de: 'print ohne Klammern', en: 'print without brackets' }, () => ({ de: 'In Python 3 schreibt man print(...) mit Klammern.', en: 'In Python 3, print is written with parentheses: print(...).' })),
-  R(/^SyntaxError: invalid syntax\. Maybe you meant '==' or ':=' instead of '='/, { de: '„=“ statt „==“?', en: '“=” instead of “==”?' }, () => ({ de: 'Zum Vergleichen schreibt man zwei Gleichheitszeichen „==“. Ein einzelnes „=“ weist einen Wert zu.', en: 'To compare, write two equal signs "==". A single "=" assigns a value.' })),
-  R(/^SyntaxError: invalid syntax\. Perhaps you forgot a comma/, { de: 'Komma fehlt?', en: 'Missing comma?' }, () => ({ de: 'Zwischen zwei Werten in einer Liste oder in Klammern fehlt vermutlich ein Komma.', en: 'A comma is probably missing between two values in a list or in brackets.' })),
-  R(/^SyntaxError: cannot assign to (.+) here/, { de: 'Ungültige Zuweisung', en: 'Invalid assignment' }, () => ({ de: 'Links vom „=“ muss ein Name stehen (z. B. x = 5). Zum Vergleichen: „==“.', en: 'A name has to stand left of "=" (for example x = 5). To compare, use "==".' })),
-  R(/^SyntaxError: invalid syntax/, { de: 'Syntaxfehler', en: 'Syntax error' }, () => ({ de: 'Python versteht diese Zeile nicht. Prüfe sie und die Zeile davor: fehlt eine Klammer, ein Anführungszeichen, ein Komma oder ein Doppelpunkt?', en: 'Python cannot read this line. Check it and the line before: is a bracket, quotation mark, comma or colon missing?' })),
-  R(/^IndentationError: expected an indented block/, { de: 'Einrückung fehlt', en: 'Indentation missing' }, () => ({ de: 'Nach einem Doppelpunkt muss die nächste Zeile eingerückt sein (4 Leerzeichen).', en: 'After a colon the next line has to be indented (4 spaces).' })),
-  R(/^IndentationError: unexpected indent/, { de: 'Zu weit eingerückt', en: 'Indented too far' }, () => ({ de: 'Diese Zeile ist eingerückt, ohne dass davor ein Doppelpunkt steht. Rücke sie wie die Zeile darüber ein.', en: 'This line is indented without a colon before it. Indent it like the line above.' })),
-  R(/^IndentationError: unindent does not match/, { de: 'Einrückung passt nicht', en: 'Indentation mismatch' }, () => ({ de: 'Die Einrückung passt zu keiner Zeile darüber. Nimm überall gleich viele Leerzeichen pro Ebene.', en: 'The indentation matches no line above. Use the same number of spaces for each level.' })),
-  R(/^TabError/, { de: 'Tabs und Leerzeichen gemischt', en: 'Tabs and spaces mixed' }, () => ({ de: 'Tabulator und Leerzeichen sind gemischt. Nimm nur Leerzeichen zum Einrücken.', en: 'Tabs and spaces are mixed. Indent with spaces only.' })),
-
   // ---- names and attributes
   R(/^NameError: name '([^']+)' is not defined(?:\. Did you mean: '([^']+)'\?)?/, { de: 'Name unbekannt', en: 'Unknown name' }, (m) => ({
       de: m[2] ? `Der Name ${q(m[1])} ist nicht bekannt. Meintest du ${q(m[2])}? Achte auf Groß- und Kleinschreibung.` : `Der Name ${q(m[1])} ist nicht bekannt. Tippfehler? Hast du ihn vorher zugewiesen oder importiert? Groß- und Kleinschreibung zählt.`,
@@ -74,22 +66,16 @@ const RULES: Rule[] = [
   R(/^ValueError: math domain error/, { de: 'Ungültiger math-Wert', en: 'Invalid math value' }, () => ({ de: 'Diese math-Funktion bekommt einen Wert, den sie nicht verarbeiten kann, z. B. sqrt(-1) oder log(0).', en: 'This math function gets a value it cannot handle, e.g. sqrt(-1) or log(0).' })),
   R(/^OverflowError/, { de: 'Zahl zu groß', en: 'Number too large' }, () => ({ de: 'Die Zahl ist zu groß für Python, z. B. eine riesige Potenz wie 10**10**10. Nimm kleinere Werte.', en: 'The number is too large for Python, e.g. a huge power like 10**10**10. Use smaller values.' })),
   R(/^AssertionError/, { de: 'assert nicht erfüllt', en: 'Assertion failed' }, () => ({ de: 'Die Bedingung in der assert-Zeile war falsch. Prüfe die Werte in dieser Zeile.', en: 'The condition in the assert line was false. Check the values in that line.' })),
-  R(/^IndexError: (?:list|tuple|string) index out of range/, { de: 'Index außerhalb der Liste', en: 'Index out of range' }, () => ({ de: 'Es gibt kein Element an dieser Stelle. Das erste Element hat die Nummer 0, das letzte die Nummer len(liste) - 1. Ist die Liste vielleicht leer?', en: 'There is no element at this position. The first element is number 0, the last one len(list) - 1. Is the list empty?' })),
-  R(/^KeyError: (.+)/, { de: 'Schlüssel fehlt', en: 'Missing key' }, (m) => ({ de: `Im Dictionary gibt es den Schlüssel ${m[1]} nicht. Tippfehler? Mit „in“ kannst du vorher prüfen.`, en: `The dictionary has no key ${m[1]}. A typo? Check first with "in".` })),
-  R(/^ZeroDivisionError/, { de: 'Division durch null', en: 'Division by zero' }, () => ({ de: 'Durch 0 kann man nicht teilen. Prüfe, ob der Teiler 0 werden kann.', en: 'You cannot divide by 0. Check whether the divisor can become 0.' })),
-  R(/^RecursionError/, { de: 'Rekursion ohne Ende', en: 'Endless recursion' }, () => ({ de: 'Eine Funktion ruft sich immer wieder selbst auf, ohne anzuhalten. Es fehlt eine Bedingung, die die Wiederholung beendet.', en: 'A function keeps calling itself without stopping. A condition that ends the repetition is missing.' })),
   R(/^FileNotFoundError: [^']*'([^']+)'/, { de: 'Datei nicht gefunden', en: 'File not found' }, (m) => ({ de: `Die Datei ${q(m[1])} gibt es nicht. Der Pfad gilt vom Projektordner aus; Groß- und Kleinschreibung zählt. Bilder gehören in den Ordner images.`, en: `The file ${qe(m[1])} does not exist. The path starts at the project folder; capital letters matter. Images belong in the images folder.` })),
   R(/^UnicodeDecodeError/, { de: 'Datei nicht als Text lesbar', en: 'Not readable as text' }, () => ({ de: 'Die geöffnete Datei ist kein normaler UTF-8-Text, z. B. ein Bild. Schau im Dateibaum, welche Datei der Code lesen wollte.', en: 'The opened file is not a normal UTF-8 text, e.g. an image. Check in the file tree which file the code wanted to read.' })),
   R(/^EOFError/, { de: 'Keine Eingabe mehr', en: 'No more input' }, () => ({ de: 'Das Programm wollte eine Eingabe lesen, bekam aber keine mehr.', en: 'The program wanted to read input but there was none left.' })),
 ]
 
-/** The error line of a traceback ("ValueError: ..."), or null. */
+/** "Type: message" of the traceback's last exception (the module of a dotted type left out), or null. */
 function errorLine(traceback: string): string | null {
-  const lines = traceback.split('\n').map((l) => l.trimEnd())
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (/^[A-Za-z_][\w.]*(Error|Exception|Exit|Interrupt|Warning)\b/.test(lines[i] ?? '')) return (lines[i] as string).replace(/^[\w.]+\.(\w+Error)/, '$1')
-  }
-  return null
+  const error = parseFinalError(traceback)
+  if (!error) return null
+  return error.message ? `${error.kind}: ${error.message}` : error.kind
 }
 
 /** Short card title and plain-language advice for the error at the end of a traceback, or null. */

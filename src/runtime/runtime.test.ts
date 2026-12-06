@@ -31,7 +31,15 @@ describe('traceback', () => {
     expect(errorLocation('File "/lib/x.py", line 3')).toBeNull()
   })
   it('handles syntax error output', () => {
-    expect(errorLocation('  File "/project/classes/A.py", line 2\n    x =\n      ^\nSyntaxError: invalid syntax')).toEqual({ path: 'classes/A.py', line: 2 })
+    expect(errorLocation('  File "/project/classes/A.py", line 2\n    x =\n      ^\nSyntaxError: invalid syntax')).toEqual({ path: 'classes/A.py', line: 2, offset: 2 })
+  })
+  it('keeps the spot Python marked, counted from the end of the indentation', () => {
+    const syntax = '  File "/project/main.py", line 2\n    if x = 5:\n       ^^^^^\nSyntaxError: invalid syntax. Maybe you meant \'==\' or \':=\' instead of \'=\'?'
+    expect(errorLocation(syntax)).toEqual({ path: 'main.py', line: 2, offset: 3 })
+    const runtime = 'Traceback (most recent call last):\n  File "/project/main.py", line 4, in <module>\n    z = y[0] + y[5]\n               ~^^^\nIndexError: list index out of range'
+    expect(errorLocation(runtime)).toEqual({ path: 'main.py', line: 4, offset: 11 })
+    // no marker line, or a marker under another frame: no offset
+    expect(errorLocation('  File "/project/main.py", line 4, in <module>\n    z = 1 / 0\nZeroDivisionError: division by zero')).toEqual({ path: 'main.py', line: 4 })
   })
 })
 
