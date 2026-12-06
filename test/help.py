@@ -95,6 +95,21 @@ with sync_playwright() as p:
     page.locator("dialog[open] button.primary, dialog[open] button.danger").last.click()
     check("way back restores the program", eventually(lambda: "mov(3)" not in page.locator(".cm-content").first.inner_text(), 10000))
 
+    # --- a syntax error puts the cursor where Python's markers point, and "=" in an if is named as such
+    page.locator(".cm-content").first.click()
+    page.keyboard.press("Control+End")
+    page.keyboard.type("\nif figur = 5: pass")
+    run.click()
+    check("card for '=' instead of '=='", eventually(lambda: "„=“ statt „==“" in page.locator(".cm-error-title").inner_text(), 60000))
+    check("no fix button without a typo on the line", page.locator(".cm-error-actions .primary").count() == 0)
+    page.keyboard.press("Shift+End")
+    selected = page.evaluate("getSelection().toString()")
+    check("cursor stands where Python marked the line", selected == "figur = 5: pass", repr(selected))
+    page.locator(".cm-error-actions button", has_text="letzten Stand").click()
+    page.wait_for_selector("dialog[open]")
+    page.locator("dialog[open] button.primary, dialog[open] button.danger").last.click()
+    check("way back removes the syntax error", eventually(lambda: "figur = 5" not in page.locator(".cm-content").first.inner_text(), 10000))
+
     # --- a picture of the running world
     run.click()
     check("runs again", eventually(lambda: page.get_by_text("Bereit").count() >= 0 and "Programm gestartet" in page.inner_text(".console-lines"), 60000))

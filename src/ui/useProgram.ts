@@ -89,9 +89,15 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
   }, [runner, catalog, settingsLoaded, configKey])
 
   const jumpTo = useCallback(
-    async ({ path, line }: TraceLocation, note: ErrorNote | null = null) => {
+    async ({ path, line, offset }: TraceLocation, note: ErrorNote | null = null) => {
       if (!session || !(await fs.exists(path))) return
-      await session.open(path, { line, column: 0, length: 0 })
+      // the cursor goes where Python's markers point; the offset counts from the end of the line's indentation
+      let column = 0
+      if (offset !== undefined && isTextPath(path)) {
+        const source = new TextDecoder().decode(await fs.readBytes(path)).split('\n')[line - 1] ?? ''
+        column = (/^\s*/.exec(source) as RegExpExecArray)[0].length + offset
+      }
+      await session.open(path, { line, column, length: 0 })
       if (isTextPath(path)) host.current?.markError(line, note)
     },
     [fs, session, host],

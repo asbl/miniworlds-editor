@@ -56,12 +56,16 @@ export function findName(line: string, name: string): number {
 
 /** The error message under the failing line, with a button to dismiss it. */
 class ErrorNoteWidget extends WidgetType {
-  constructor(private note: ErrorNote) {
+  /** `line` is the 1-based failing line; any edit removes the widget, so it stays valid while the widget is shown. */
+  constructor(
+    private note: ErrorNote,
+    private line: number,
+  ) {
     super()
   }
 
   eq(other: ErrorNoteWidget): boolean {
-    return other.note.title === this.note.title && other.note.tip === this.note.tip && other.note.fix?.right === this.note.fix?.right && !!other.note.restore === !!this.note.restore
+    return other.line === this.line && other.note.title === this.note.title && other.note.tip === this.note.tip && other.note.fix?.right === this.note.fix?.right && !!other.note.restore === !!this.note.restore
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -84,7 +88,11 @@ class ErrorNoteWidget extends WidgetType {
       tip.textContent = `💡 ${this.note.tip}`
       box.append(tip)
     }
-    const { fix, restore } = this.note
+    const { restore } = this.note
+    // the typo fix only where the name really stands on this line: a button that does nothing helps nobody
+    const line = view.state.doc.line(Math.min(this.line, view.state.doc.lines))
+    const at = this.note.fix ? findName(line.text, this.note.fix.wrong) : -1
+    const fix = at >= 0 ? this.note.fix : undefined
     if (fix || restore) {
       const actions = document.createElement('div')
       actions.className = 'cm-error-actions'
@@ -94,9 +102,6 @@ class ErrorNoteWidget extends WidgetType {
         apply.className = 'primary'
         apply.textContent = t('errorNote.fix', { wrong: fix.wrong, right: fix.right })
         apply.addEventListener('click', () => {
-          const line = view.state.doc.lineAt(view.posAtDOM(box))
-          const at = findName(line.text, fix.wrong)
-          if (at < 0) return
           view.dispatch({ changes: { from: line.from + at, to: line.from + at + fix.wrong.length, insert: fix.right }, effects: setErrorLine.of(null) })
           view.focus()
         })
@@ -135,7 +140,7 @@ const errorField = StateField.define<DecorationSet>({
         if (mark === null || mark.line < 1 || mark.line > tr.state.doc.lines) return Decoration.none
         const line = tr.state.doc.line(mark.line)
         const ranges = [Decoration.line({ class: 'cm-error-line' }).range(line.from)]
-        if (mark.note) ranges.push(Decoration.widget({ widget: new ErrorNoteWidget(mark.note), block: true, side: 1 }).range(line.to))
+        if (mark.note) ranges.push(Decoration.widget({ widget: new ErrorNoteWidget(mark.note, mark.line), block: true, side: 1 }).range(line.to))
         return Decoration.set(ranges)
       }
     }

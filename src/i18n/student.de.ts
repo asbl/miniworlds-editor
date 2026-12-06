@@ -39,6 +39,7 @@ export const studentDe = {
   'explain.syntax.print': 'print braucht Klammern: print("Hallo").',
   'explain.syntax.return': '„return“ gehört in eine Methode (def …), nicht außerhalb.',
   'explain.syntax.char': 'Ein Zeichen passt hier nicht, z. B. ein falsches Anführungszeichen („ “ statt " ") oder ein Buchstabe in einer Zahl.',
+  'explain.syntax.assign': 'Links vom „=“ muss ein Name stehen (z. B. x = 5). Zum Vergleichen schreibt man „==“.',
   'explain.syntax.other': 'Python versteht diese Zeile nicht. Oft fehlt etwas Kleines: Doppelpunkt, Klammer, Anführungszeichen. Schau auch in die Zeile davor.',
   'explain.encoding': 'Diese Datei ist nicht als UTF-8 gespeichert (alte Windows-Kodierung), deshalb kann Python sie nicht lesen. Im Projektmenü unter „Projekt prüfen“ lassen sich die Umlaute umspeichern.',
 
@@ -81,6 +82,7 @@ export const studentDe = {
   'errortitle.syntax.print': 'print ohne Klammern',
   'errortitle.syntax.return': 'return außerhalb einer Funktion',
   'errortitle.syntax.char': 'Ungültiges Zeichen',
+  'errortitle.syntax.assign': 'Ungültige Zuweisung',
   'errortitle.syntax.other': 'Syntaxfehler',
   'errortitle.encoding': 'Falsche Zeichenkodierung',
 

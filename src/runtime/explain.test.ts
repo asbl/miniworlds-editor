@@ -136,3 +136,56 @@ describe('topicOf', () => {
     expect(topicOf('nur Text')).toBeNull()
   })
 })
+
+describe('both layers together', () => {
+  // the messages pupils meet most: each must get a title and a tip in both languages, whichever layer answers
+  const common = [
+    "NameError: name 'figur' is not defined",
+    "NameError: name 'figur' is not defined. Did you mean: 'Figur'?",
+    "UnboundLocalError: cannot access local variable 'punkte' where it is not associated with a value",
+    "AttributeError: 'NoneType' object has no attribute 'move'",
+    "AttributeError: 'Figur' object has no attribute 'moev'. Did you mean: 'move'?",
+    "AttributeError: module 'pygame.mixer' has no attribute 'Sond'",
+    "SyntaxError: expected ':'",
+    "SyntaxError: '(' was never closed",
+    'SyntaxError: unterminated string literal (detected at line 2)',
+    "SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='?",
+    'SyntaxError: invalid syntax',
+    "SyntaxError: cannot assign to function call here. Maybe you meant '==' instead of '='?",
+    "IndentationError: expected an indented block after 'if' statement on line 1",
+    'IndentationError: unexpected indent',
+    'TabError: inconsistent use of tabs and spaces in indentation',
+    'TypeError: can only concatenate str (not "int") to str',
+    "TypeError: unsupported operand type(s) for +: 'int' and 'str'",
+    'TypeError: Figur.act() takes 1 positional argument but 2 were given',
+    "TypeError: Figur.__init__() missing 1 required positional argument: 'position'",
+    "TypeError: <lambda>() missing 1 required positional argument: 'x'",
+    "TypeError: 'int' object is not subscriptable",
+    "TypeError: 'int' object is not iterable",
+    "TypeError: object of type 'int' has no len()",
+    "ValueError: invalid literal for int() with base 10: 'abc'",
+    'ValueError: max() arg is an empty sequence',
+    'IndexError: list index out of range',
+    "KeyError: 'rot'",
+    'ZeroDivisionError: division by zero',
+    'RecursionError: maximum recursion depth exceeded',
+    "ModuleNotFoundError: No module named 'classes.Wurm'",
+    "ImportError: cannot import name 'Wurm' from 'classes.Figur' (/project/classes/Figur.py)",
+    "FileNotFoundError: [Errno 44] No such file or directory: 'images/x.png'",
+    'EOFError: EOF when reading a line',
+  ]
+  it.each(common)('explains %s', (last) => {
+    for (const lang of ['de', 'en'] as const) {
+      const note = errorNote(tb(last), lang)
+      expect(note?.tip, `${lang}: ${last}`).toBeTruthy()
+      expect(note?.title, `${lang}: ${last}`).not.toBe(last)
+    }
+  })
+  it('says "= instead of ==" for the comparison in an if (Python adds \':=\' to its suggestion there)', () => {
+    expect(errorNote(tb("SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='?"), 'de')?.title).toBe(errorNote(tb("SyntaxError: Maybe you meant '==' instead of '='?"), 'de')?.title)
+    expect(errorNote(tb("SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='?"), 'de')?.tip).toContain('==')
+  })
+  it('explains an assignment to something that is not a name', () => {
+    expect(errorNote(tb("SyntaxError: cannot assign to function call here. Maybe you meant '==' instead of '='?"), 'de')?.title).toBe('Ungültige Zuweisung')
+  })
+})

@@ -50,8 +50,13 @@ export function BackendPanel({ renderHeader, idleMinutes, dialog, onDialogChange
   useEffect(() => {
     if (!connection || connection.project.read_only) return
     const offered = `${manager.key(connection.name)}:offered`
-    if (sessionStorage.getItem(offered)) return
-    sessionStorage.setItem(offered, '1')
+    // offered once per tab; where storage is blocked it is offered again, which is harmless
+    try {
+      if (sessionStorage.getItem(offered)) return
+      sessionStorage.setItem(offered, '1')
+    } catch {
+      /* storage blocked */
+    }
     void (async () => {
       const files = (await connection.local.fs.list()).filter(e => e.kind === 'file')
       const blank = files.length === 0 || files.length === 1 && files[0]!.path === 'main.py' && !(await connection.local.fs.read('main.py')).trim()

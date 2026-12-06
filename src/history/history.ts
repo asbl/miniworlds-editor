@@ -1,5 +1,6 @@
 import type { Fs } from '../workspace'
 import { exclusiveFs } from '../workspace/locked'
+import { sameFiles } from '../project/sameFiles'
 
 export type SnapshotReason = 'open' | 'run' | 'timer' | 'manual' | 'before-restore' | 'before-delete' | 'before-rename' | 'before-join' | 'before-split' | 'before-replace'
 
@@ -231,11 +232,6 @@ export class History {
 function isSnapshot(value: unknown): value is Snapshot {
   const s = value as Snapshot
   return typeof s === 'object' && s !== null && typeof s.id === 'string' && typeof s.time === 'number' && typeof s.files === 'object' && s.files !== null && typeof s.reason === 'string'
-}
-
-function sameFiles(a: Record<string, string>, b: Record<string, string>): boolean {
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k])
 }
 
 /** `missing`: in the snapshot, not in the project now (restoring brings it back); `new`: in the project, not in the snapshot (a full restore removes it). */

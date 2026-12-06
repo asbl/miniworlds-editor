@@ -1,3 +1,5 @@
+import { safeStorage } from '../../config/storage'
+
 /** Remembers, in this browser, that the welcome card has been shown (it appears once, to somebody who never used the editor here). */
 const KEY = 'miniworlds-editor.welcomed'
 
@@ -17,10 +19,3 @@ export function markWelcomeSeen(storage: Pick<Storage, 'setItem'> | null = safeS
   }
 }
 
-function safeStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage
-  } catch {
-    return null
-  }
-}

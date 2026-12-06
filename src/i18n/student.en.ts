@@ -39,6 +39,7 @@ export const studentEn: Record<keyof typeof studentDe, string> = {
   'explain.syntax.print': 'print needs brackets: print("Hello").',
   'explain.syntax.return': '“return” belongs inside a method (def …), not outside.',
   'explain.syntax.char': 'A character does not fit here, e.g. a curly quotation mark instead of a plain " or a letter inside a number.',
+  'explain.syntax.assign': 'A name has to stand left of "=" (for example x = 5). To compare, write "==".',
   'explain.syntax.other': 'Python does not understand this line. Often something small is missing: colon, bracket, quotation mark. Look at the line before as well.',
   'explain.encoding': 'This file is not stored as UTF-8 (an old Windows encoding), so Python cannot read it. In the project menu, “Check project” converts the umlauts.',
 
@@ -81,6 +82,7 @@ export const studentEn: Record<keyof typeof studentDe, string> = {
   'errortitle.syntax.print': 'print without brackets',
   'errortitle.syntax.return': 'return outside a function',
   'errortitle.syntax.char': 'Invalid character',
+  'errortitle.syntax.assign': 'Invalid assignment',
   'errortitle.syntax.other': 'Syntax error',
   'errortitle.encoding': 'Wrong text encoding',
 

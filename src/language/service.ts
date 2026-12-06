@@ -1,4 +1,5 @@
 import type { EngineHint, FromLanguage, Hover, JediItem, RuffDiagnostic, Signature, ToLanguage } from './protocol'
+import { sameFiles } from '../project/sameFiles'
 
 export interface LanguageWorkerLike {
   postMessage(message: ToLanguage): void
@@ -28,11 +29,6 @@ export interface LanguageEnv {
 }
 
 const REQUEST_TIMEOUT_MS = 8000
-
-function sameFiles(a: Record<string, string>, b: Record<string, string>): boolean {
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k])
-}
 
 /**
  * Editor intelligence in its own worker: jedi (completion, hover), miniworlds hints and ruff (lint, format).

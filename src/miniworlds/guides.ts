@@ -1,4 +1,5 @@
 import type { ActorInfo } from './scenario'
+import { safeStorage } from '../config/storage'
 
 /** The helper lines on top of the world: a coordinate grid, each actor's direction, each actor's box. */
 export interface Guides {
@@ -25,14 +26,6 @@ export function saveGuides(guides: Guides, storage: Pick<Storage, 'setItem'> | n
     storage?.setItem(STORAGE_KEY, JSON.stringify(guides))
   } catch {
     /* private mode: the choice just does not persist */
-  }
-}
-
-function safeStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage
-  } catch {
-    return null
   }
 }
 

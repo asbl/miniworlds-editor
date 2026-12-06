@@ -12,12 +12,12 @@ describe('explainError', () => {
   it('speaks both languages', () => {
     expect(explainError(tb("NameError: name 'x' is not defined"), 'en')).toContain('The name "x" is not known')
   })
-  it('explains syntax errors', () => {
-    expect(de("SyntaxError: expected ':'")).toContain('Doppelpunkt')
-    expect(de("SyntaxError: '(' was never closed")).toContain('Klammer „(“')
-    expect(de('SyntaxError: unterminated string literal (detected at line 2)')).toContain('Anführungszeichen')
-    expect(de('SyntaxError: invalid syntax')).toContain('Python versteht diese Zeile nicht')
-    expect(de('IndentationError: expected an indented block after \'if\' statement on line 1')).toContain('eingerückt')
+  it('leaves the kinds explain.ts always answers to it', () => {
+    // syntax, indentation, index, key, zero division and recursion are explained in the catalogs (explain.ts)
+    expect(de("SyntaxError: expected ':'")).toBeNull()
+    expect(de('IndentationError: unexpected indent')).toBeNull()
+    expect(de('IndexError: list index out of range')).toBeNull()
+    expect(de('ZeroDivisionError: division by zero')).toBeNull()
   })
   it('explains attribute errors, also for None', () => {
     expect(de("AttributeError: 'NoneType' object has no attribute 'move'")).toContain('None')
@@ -30,8 +30,6 @@ describe('explainError', () => {
     expect(de("TypeError: Figur.act() takes 1 positional argument but 2 were given")).toContain('act() erwartet 1')
     expect(de("TypeError: Figur.__init__() missing 1 required positional argument: 'position'")).toContain('position')
     expect(de("ValueError: invalid literal for int() with base 10: 'abc'")).toContain("'abc'")
-    expect(de('IndexError: list index out of range')).toContain('Nummer 0')
-    expect(de('ZeroDivisionError: division by zero')).toContain('Durch 0')
   })
   it('explains imports', () => {
     expect(de("ModuleNotFoundError: No module named 'classes.Wurm'")).toContain('from classes.Name import Name')
@@ -59,13 +57,16 @@ describe('explainError', () => {
     expect(explainFull(tb('RuntimeError: etwas Eigenes'), 'de')).toBeNull()
     expect(explainFull(tb("NameError: name 'x' is not defined"), 'en')?.title).toBe('Unknown name')
   })
+  it('reads a dotted exception type by its last part', () => {
+    expect(de("mymodule.UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff")).toContain('UTF-8')
+  })
   it('stays silent when it has nothing sure to say', () => {
     expect(de('RuntimeError: etwas Eigenes')).toBeNull()
     expect(explainError('nur Text', 'de')).toBeNull()
     expect(explainError('', 'de')).toBeNull()
   })
   it('finds the error at the end of a chained traceback', () => {
-    const chained = `Traceback...\nKeyError: 'a'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback...\nZeroDivisionError: division by zero`
-    expect(explainError(chained, 'de')).toContain('Durch 0')
+    const chained = `Traceback...\nKeyError: 'a'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback...\nValueError: math domain error`
+    expect(explainError(chained, 'de')).toContain('sqrt')
   })
 })

@@ -1,5 +1,8 @@
 import { getLang, t, type Lang, type MessageKey } from '../i18n'
 import { explainFull as explainFullByRules, type Explanation } from './hints'
+import { parseFinalError } from './traceback'
+
+export { parseFinalError }
 
 /**
  * Plain-language help for a Python error: a short title for the error card plus one or two sentences of advice for a
@@ -103,7 +106,7 @@ function explainKnown(trace: string, lang?: Lang): Explanation | null {
       break
     case 'AttributeError':
       if ((m = /^'NoneType' object has no attribute '(\w+)'/.exec(plain))) return say('explain.none.attr', { attr: m[1] as string })
-      if ((m = /^'(\w+)' object has no attribute '(\w+)'/.exec(plain)) || (m = /^(?:module|type object) '(\w+)' has no attribute '(\w+)'/.exec(plain))) {
+      if ((m = /^'(\w+)' object has no attribute '(\w+)'/.exec(plain)) || (m = /^(?:module|type object) '([\w.]+)' has no attribute '(\w+)'/.exec(plain))) {
         const [cls, attr] = [m[1] as string, m[2] as string]
         return suggestion ? say('explain.attr.did', { cls, attr, suggestion }) : say('explain.attr', { cls, attr })
       }
@@ -167,25 +170,14 @@ function explainKnown(trace: string, lang?: Lang): Explanation | null {
       if ((m = /^unmatched '([)\]}])'/.exec(plain))) return say('explain.syntax.unmatched', { bracket: m[1] as string })
       if (/^unterminated (triple-quoted )?string literal/.test(plain)) return say('explain.syntax.string')
       if (/Perhaps you forgot a comma/.test(plain)) return say('explain.syntax.comma')
-      if (/Maybe you meant '==' instead of '='/.test(plain)) return say('explain.syntax.equals')
+      // names the assignment and the comparison: comes before the plain "maybe '=='" Python adds to it
+      if (/^cannot assign to /.test(plain)) return say('explain.syntax.assign')
+      if (/Maybe you meant '==' (?:or ':=' )?instead of '='/.test(plain)) return say('explain.syntax.equals')
       if (/^Missing parentheses in call to 'print'/.test(plain)) return say('explain.syntax.print')
       if (/^'return' outside function/.test(plain)) return say('explain.syntax.return')
       if (/^invalid decimal literal|^invalid character/.test(plain)) return say('explain.syntax.char')
       if (/^expected an indented block/.test(plain)) return say('explain.indent.block', { what: '…', line: '?' })
       return say('explain.syntax.other')
-  }
-  return null
-}
-
-/** `Type: message` of the traceback's last exception line (a dotted type keeps its last part: `pygame.error` → `error`). */
-export function parseFinalError(trace: string): { kind: string; message: string } | null {
-  const lines = trace.trimEnd().split('\n')
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const m = /^([A-Za-z_][\w.]*?)(?:: (.*))?$/.exec(lines[i] as string)
-    if (!m) continue
-    const kind = (m[1] as string).split('.').pop() as string
-    if (/Error$|^error$|^Exception$|^KeyboardInterrupt$/.test(kind)) return { kind, message: m[2] ?? '' }
-    // continuation lines (code, caret, "File …") are skipped; stop at the first non-exception line that is not indented
   }
   return null
 }

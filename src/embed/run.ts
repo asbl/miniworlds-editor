@@ -13,6 +13,9 @@ const MAX_LINES_PER_MESSAGE = 200
 /** A traceback is the reason, not a document: the page gets its beginning. */
 const MAX_ERROR_CHARS = 4000
 
+/** For a program that did not start and the editor gave no reason (it is starting already, or no start file was chosen). */
+const NOT_STARTED = 'run: the program did not start (it is starting already, or no start file was chosen)'
+
 const clip = (text: string) => (text.length > MAX_ERROR_CHARS ? `${text.slice(0, MAX_ERROR_CHARS)}…` : text)
 
 /**
@@ -84,7 +87,9 @@ export class RunReporter {
     try {
       const outcome = await handle.run()
       this.flush() // the last lines before the result, so the page can rely on the console being complete
-      this.send({ type: 'run-finished', id, status: outcome.status, ms: Date.now() - started, ...(outcome.error ? { error: clip(outcome.error) } : {}) })
+      // `notstarted` always says why (docs/embed.md): a start already under way, or a start-file choice cancelled, has no text of its own
+      const error = outcome.error ?? (outcome.status === 'notstarted' ? NOT_STARTED : undefined)
+      this.send({ type: 'run-finished', id, status: outcome.status, ms: Date.now() - started, ...(error ? { error: clip(error) } : {}) })
     } catch (error) {
       this.flush()
       this.send({ type: 'run-finished', id, status: 'error', error: clip(error instanceof Error ? error.message : String(error)), ms: Date.now() - started })
