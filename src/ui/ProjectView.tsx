@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Workspace, FileEntry } from '../workspace'
 import type { Collab } from '../collab/collab'
 import { useCollabInfo } from '../collab/useCollabInfo'
@@ -329,7 +329,8 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   // an embedded page may start a run long after this render, so the ref keeps the newest closure
   const runCurrent = useRef(runProgram)
   runCurrent.current = runProgram
-  useEffect(() => {
+  // before paint, not after: a `load` remounts this view, and the page may send `run` right after it was acknowledged
+  useLayoutEffect(() => {
     registerProgram?.({ run: () => runCurrent.current(), stop: () => program.stop() })
     return () => registerProgram?.(null)
   }, [registerProgram, program.stop])
