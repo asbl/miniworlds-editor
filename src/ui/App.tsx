@@ -607,9 +607,12 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   const projectItems = [
     ...(backend ? [{ label: t('project.openWithCode'), highlighted: true, onSelect: () => setBackendDialog('claim') }] : []),
     { label: t('project.new'), onSelect: guarded(async () => { await flush.current?.(); const n = await promptNewProject(store, catalog.data?.latest ?? null); if (n) await show(n) }) },
-    { label: t('project.rename'), onSelect: guarded(async () => { await flush.current?.(); const n = await promptRenameProject(store, current); if (n) await show(n) }) },
+    // a project the backend holds is named and removed there; repeating it here would only fail
+    ...(backendConnection ? [] : [
+      { label: t('project.rename'), onSelect: guarded(async () => { await flush.current?.(); const n = await promptRenameProject(store, current); if (n) await show(n) }) },
+    ]),
     { label: t('project.duplicate'), onSelect: guarded(async () => { await flush.current?.(); await show(await duplicateProject(store, current)) }) },
-    {
+    ...(backendConnection ? [] : [{
       label: t('project.delete'),
       onSelect: guarded(async () => {
         if (!(await promptDeleteProject(store, current))) return
@@ -621,7 +624,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           await show(starter)
         }
       }),
-    },
+    }]),
     { label: t('project.share'), divider: true, onSelect: guarded(async () => { await flush.current?.(); setSharing(await collectShareContext(await store.open(current), current, browserKeyValue())) }) },
     ...(backend ? [{ label: t('project.offer'), onSelect: guarded(async () => {
       await flush.current?.()
@@ -705,7 +708,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   const renderHeader = (signOutButton: ComponentChildren) => (
     <header class="topbar">
       <h1 class="brand">{t('app.title')}</h1>
-      {name && <Menu label={`${t('project.menu')}: ${name} ▾`} items={backendConnection ? projectItems.filter(item => item.label !== t('project.rename') && item.label !== t('project.delete')) : projectItems} />}
+      {name && <Menu label={`${t('project.menu')}: ${name} ▾`} items={projectItems} />}
       {preferences.git && workspace && !collab && !backendConnection && <Menu label="Git ▾" items={[
         { label: t('git.title'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('project') }) },
         { label: t('git.clone'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('clone') }) },
