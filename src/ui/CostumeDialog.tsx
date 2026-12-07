@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { useModalDialog } from './useModalDialog'
 import { t, useLang } from '../i18n'
 import { mimeOf } from '../miniworlds/imageLibrary'
 import type { ImageSource } from '../miniworlds/provenance'
@@ -21,7 +22,7 @@ const MAX_FPS = 30
 /** "Costumes and animation": the pictures of an actor in order, a live preview, the speed; writes the code on OK. */
 export function CostumeDialog({ fs, className, initial, onSource, onApply, onClose }: Props) {
   useLang()
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useModalDialog()
   const [frames, setFrames] = useState<string[]>(initial.frames)
   const [fps, setFps] = useState(initial.speed ? Math.min(MAX_FPS, speedToFps(initial.speed)) : 6)
   const [loop, setLoop] = useState(initial.loop)
@@ -30,10 +31,6 @@ export function CostumeDialog({ fs, className, initial, onSource, onApply, onClo
   urlsRef.current = urls
   const [shown, setShown] = useState(0)
   const [adding, setAdding] = useState<number | 'append' | null>(null)
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
-  }, [])
 
   // thumbnails of the frames (loaded once per path)
   useEffect(() => {

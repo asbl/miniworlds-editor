@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { t, useLang } from '../../i18n'
+import { useModalDialog } from '../useModalDialog'
 import { TEMPLATES } from '../../templates'
 import { dragHasFiles } from '../../project/folder'
 
@@ -16,11 +17,7 @@ export interface ImportActions {
 }
 
 function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: preact.ComponentChildren }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
-  }, [])
+  const ref = useModalDialog()
   return (
     <dialog ref={ref} class="dialog welcome" aria-label={label} onCancel={(e) => (e.preventDefault(), onClose())}>
       <div class="welcome-body">{children}</div>

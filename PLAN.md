@@ -347,6 +347,18 @@ Anlass: Überprüfung der Live-Seite (Tablet 820 px: Editor nur 250 px breit, Ha
 - **Dunkles Schema:** CodeMirrors Standardfarben fielen im Dunkeln durch den Kontrasttest; Syntaxfarben und Editorfläche folgen jetzt Variablen (`--tok-*`) beider Schemata.
 - Nicht berührt: Safari/Chromebook auf echten Geräten (S6), `input()`.
 
+### Bedienung: Fokus, Menüs, Hinweise (2026-12-06)
+
+Aus dem [Bedienungs-Audit](audit/bedienung-2026-12-06/report.md):
+
+- **Jeder Dialog gibt den Fokus zurück** an das Element, das ihn geöffnet hat (`useModalDialog`) — auch der
+  Python-Einstellungsdialog, den die Projektleiste erst beim Öffnen einhängt. Schließen per Esc, Knopf oder Klick
+  daneben landet wieder auf dem Auslöser statt auf `<body>`.
+- **Menüs bleiben im Fenster:** gemessene, geklemmte Position (`position: fixed`), lange Einträge brechen um statt
+  seitlich herauszulaufen, Pfeil-, Pos1- und Ende-Tasten bewegen den Fokus, Esc gibt ihn an den Knopf zurück.
+- **Hinweise gestapelt:** höchstens zwei gleichzeitig, nach Dringlichkeit (anderer Tab, Zusammenarbeit, Update,
+  Sicherung, Wiederverbinden), damit der Editor auf schmalen Bildschirmen nicht zwischen ihnen verschwindet.
+
 ### Speicherbedarf (2026-11-18)
 
 Gemessen mit `test/memory.py` (PSS aller Chromium-Prozesse, Mittel mehrerer Läufe, Schwankung bis etwa ±50 MB zwischen Läufen; Chromium unter Linux): Der Editor belegt nach dem Start ca. **450–470 MB über dem leeren Browser**: Seite und Oberfläche 120–140 MB, Welt-Python (CPython, numpy, pygame, SDL, Zeichenfläche) ca. 300 MB, Editor-Hilfen (zweites Python mit jedi und ruff) ca. 130 MB. ruff allein ca. 25 MB, die jedi-Aufwärmung ca. 20 MB, beides im Rauschen; also gibt es dort wenig zu holen.

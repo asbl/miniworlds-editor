@@ -47,6 +47,7 @@ export const en: Record<keyof typeof de, string> = {
 
   'project.untitled': 'My project',
   'project.menu': 'Project',
+  'project.openWithCode': 'Open project with code',
   'project.new': 'New project …',
   'project.rename': 'Rename …',
   'project.duplicate': 'Duplicate',

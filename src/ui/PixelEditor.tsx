@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { useModalDialog } from './useModalDialog'
 import { t, useLang } from '../i18n'
 import { PALETTE, PixelGrid, type Cell } from './pixelGrid'
 
@@ -60,7 +61,7 @@ export async function gridFromPng(png: Uint8Array, size = 16): Promise<PixelGrid
 /** A small drawing tool for actor pictures: 16×16 or 32×32 squares, 16 colours, pencil, eraser, bucket, undo. */
 export function PixelEditor({ onSave, onClose, initial, titleKey = 'draw.title' }: { onSave: (png: Uint8Array) => void; onClose: () => void; initial?: PixelGrid; titleKey?: 'draw.title' | 'draw.editTitle' }) {
   useLang()
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useModalDialog()
   const view = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState(initial?.size ?? 16)
   const [grid, setGrid] = useState(() => initial ?? new PixelGrid(16))
@@ -68,10 +69,6 @@ export function PixelEditor({ onSave, onClose, initial, titleKey = 'draw.title' 
   const [color, setColor] = useState(PALETTE[4] as string)
   const [, redraw] = useState(0)
   const last = useRef<[number, number] | null>(null)
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
-  }, [])
 
   useEffect(() => {
     const g = view.current?.getContext('2d')

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
+import { useModalDialog } from './useModalDialog'
 import { t, useLang } from '../i18n'
 import { cleanRequirements } from '../project/settings'
 
@@ -12,14 +13,10 @@ interface Props {
 
 export function PackagesDialog({ packages, install, onChange, onClose }: Props) {
   useLang()
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useModalDialog()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
-  }, [])
 
   async function add(event: Event) {
     event.preventDefault()

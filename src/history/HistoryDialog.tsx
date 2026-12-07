@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
+import { useModalDialog } from '../ui/useModalDialog'
 import { t, useLang } from '../i18n'
 import { diffLines, hunks } from './diff'
 import { compare, type FileStatus, type Snapshot } from './history'
@@ -22,20 +23,11 @@ const ORDER: Record<FileStatus, number> = { changed: 0, missing: 1, new: 2, same
 /** One snapshot: which files differ from now, what restoring would change, and the buttons to do it. */
 export function HistoryDialog({ snapshot, old, current, onRestoreFile, onRestoreAll, onLabel, onRemove, onClose }: Props) {
   const lang = useLang()
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useModalDialog()
   const status = useMemo(() => compare(old, current), [old, current])
   const paths = useMemo(() => Object.keys(status).sort((a, b) => ORDER[status[a] as FileStatus] - ORDER[status[b] as FileStatus] || a.localeCompare(b)), [status])
   const firstChanged = paths.find((p) => status[p] !== 'same') ?? paths[0] ?? null
   const [selected, setSelected] = useState<string | null>(firstChanged)
-
-  useEffect(() => {
-    const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
-    // closing hands the focus back; an unmount without it would leave the focus on <body>
-    return () => {
-      if (dialog?.open) dialog.close()
-    }
-  }, [])
 
   // What restoring the file would change: the project's text now (old side) becomes the snapshot's (new side).
   const view = useMemo(() => {

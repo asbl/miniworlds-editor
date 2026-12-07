@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { useModalDialog } from './useModalDialog'
 import { CATEGORIES, LIBRARY, libraryBytes, libraryDataUrl, mimeOf, type LibraryCategory } from '../miniworlds/imageLibrary'
 import type { ImageSource } from '../miniworlds/provenance'
 import { t, useLang, type MessageKey } from '../i18n'
@@ -32,17 +33,13 @@ const noticeSeen = () => {
 /** "Set image …": pick from the project, from the built-in library, or upload. New images go to images/. */
 export function ImageDialog({ fs, className, mode = 'actor', current, onChoose, onClose }: Props) {
   useLang()
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useModalDialog()
   const upload = useRef<HTMLInputElement>(null)
   const [mine, setMine] = useState<{ path: string; url: string; bytes: Uint8Array }[]>([])
   const [editing, setEditing] = useState<{ path: string; grid: PixelGrid } | null>(null)
   const [category, setCategory] = useState<LibraryCategory>(mode === 'world' ? 'backgrounds' : 'figures')
   const [drawing, setDrawing] = useState(false)
   const shown = useMemo(() => LIBRARY.filter((l) => l.category === category).map((item) => ({ item, url: libraryDataUrl(item) })), [category])
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
-  }, [])
 
   useEffect(() => {
     const urls: string[] = []

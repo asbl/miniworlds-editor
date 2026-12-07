@@ -115,6 +115,17 @@ with sync_playwright() as p:
     page.locator(".tab-name", has_text="main.py").click()
     check("import added to main.py", editor_has(page, "from classes.Krabbe import Krabbe"))
 
+    # --- the Python settings dialog still opens: it is rendered only while open, so the hook that opens it
+    # must react to that and not just to the first mount (an unopened <dialog> is display: none)
+    menu(page, "Projekt:", "Python …")
+    python_dialog = page.locator("dialog.python-settings")
+    check("python settings dialog opens", eventually(lambda: python_dialog.count() == 1 and python_dialog.is_visible()))
+    check("python settings dialog is modal", python_dialog.evaluate("d => d.matches(':modal')"))
+    python_dialog.get_by_role("button", name="Schließen").click()
+    check("python settings dialog closes", eventually(lambda: python_dialog.count() == 0))
+    check("closing it hands the focus back to the project menu", eventually(lambda: "menu-button" in (page.evaluate("document.activeElement?.className") or "")))
+    page.click(".cm-content")  # the next shortcut belongs to the editor, not to the menu button that has the focus now
+
     # --- project-wide search and replace
     page.keyboard.press("Control+Shift+F")
     page.get_by_placeholder("Suchen").fill("Krabbe")

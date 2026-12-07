@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
+import { useModalDialog } from '../useModalDialog'
 import { t } from '../../i18n'
 import type { Catalog } from '../../packages/catalog'
 import { updateStatus } from '../../packages/versions'
@@ -38,13 +39,11 @@ interface Props {
 
 /** Everything above the three columns: run, version, packages, notices, and the pane tabs on narrow screens. */
 export function ProjectToolbar(p: Props) {
-  const pythonDialog = useRef<HTMLDialogElement>(null)
   const [localPythonOpen, setLocalPythonOpen] = useState(false)
   const pythonOpen = p.pythonSettingsOpen ?? localPythonOpen
+  // the dialog is rendered only while it is open, so the hook has to know when that starts
+  const pythonDialog = useModalDialog(pythonOpen)
   const closePython = () => p.onClosePythonSettings ? p.onClosePythonSettings() : setLocalPythonOpen(false)
-  useEffect(() => {
-    if (pythonOpen && pythonDialog.current && !pythonDialog.current.open) pythonDialog.current.showModal()
-  }, [pythonOpen])
   const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null)
   const { program, settings, versions } = p
   const queued = program.busy && program.state.phase === 'booting'

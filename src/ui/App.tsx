@@ -82,7 +82,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   const runner = useMemo(() => injected ?? createBrowserRunner(config.pyodideBase, config.miniworldsIndex), [injected, config.pyodideBase, config.miniworldsIndex])
   const language = useMemo(() => injectedLanguage ?? createBrowserLanguageService(config.pyodideBase, isLowMemory(config.lowMemory), config.miniworldsIndex), [injectedLanguage, config.pyodideBase, config.lowMemory, config.miniworldsIndex])
   const catalog = useMemo(() => injectedCatalog ?? new Catalog(browserKeyValue(), undefined, config.miniworldsIndex), [injectedCatalog, config.miniworldsIndex])
-  const lang = useLang()
+  useLang()
   const preferences = usePreferences()
   /** Classes of an imported program get files of their own (`docs/klassen-split.md`); opt-in. */
   const splitOnImport = preferences.splitImport === true
@@ -605,11 +605,14 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
 
   const current = name as string
   const projectItems = [
-    ...(backend ? [{ label: lang === 'de' ? 'Projekt mit Code öffnen' : 'Open project with code', highlighted: true, onSelect: () => setBackendDialog('claim') }] : []),
+    ...(backend ? [{ label: t('project.openWithCode'), highlighted: true, onSelect: () => setBackendDialog('claim') }] : []),
     { label: t('project.new'), onSelect: guarded(async () => { await flush.current?.(); const n = await promptNewProject(store, catalog.data?.latest ?? null); if (n) await show(n) }) },
-    { label: t('project.rename'), onSelect: guarded(async () => { await flush.current?.(); const n = await promptRenameProject(store, current); if (n) await show(n) }) },
+    // a project the backend holds is named and removed there; repeating it here would only fail
+    ...(backendConnection ? [] : [
+      { label: t('project.rename'), onSelect: guarded(async () => { await flush.current?.(); const n = await promptRenameProject(store, current); if (n) await show(n) }) },
+    ]),
     { label: t('project.duplicate'), onSelect: guarded(async () => { await flush.current?.(); await show(await duplicateProject(store, current)) }) },
-    {
+    ...(backendConnection ? [] : [{
       label: t('project.delete'),
       onSelect: guarded(async () => {
         if (!(await promptDeleteProject(store, current))) return
@@ -621,7 +624,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           await show(starter)
         }
       }),
-    },
+    }]),
     { label: t('project.share'), divider: true, onSelect: guarded(async () => { await flush.current?.(); setSharing(await collectShareContext(await store.open(current), current, browserKeyValue())) }) },
     ...(backend ? [{ label: t('project.offer'), onSelect: guarded(async () => {
       await flush.current?.()
@@ -705,7 +708,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   const renderHeader = (signOutButton: ComponentChildren) => (
     <header class="topbar">
       <h1 class="brand">{t('app.title')}</h1>
-      {name && <Menu label={`${t('project.menu')}: ${name} ▾`} items={backendConnection ? projectItems.filter(item => item.label !== t('project.rename') && item.label !== t('project.delete')) : projectItems} />}
+      {name && <Menu label={`${t('project.menu')}: ${name} ▾`} items={projectItems} />}
       {preferences.git && workspace && !collab && !backendConnection && <Menu label="Git ▾" items={[
         { label: t('git.title'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('project') }) },
         { label: t('git.clone'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('clone') }) },
@@ -772,43 +775,40 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           await show(starter)
         }
       }} /> : renderHeader(null)}
-      {backupNote && (
-        <div class="notice" role="status">
-          <span>{t(backupNote === 'full' ? 'backup.full' : 'backup.hint')}</span>
-          <button type="button" class="primary" onClick={guarded(backup)}>
-            {t('backup.hint.now')}
-          </button>
-          <button type="button" onClick={() => (saveBackupRecord(Date.now()), setBackupNote(null))}>
-            {t('backup.hint.later')}
-          </button>
-        </div>
-      )}
-      {otherTab && !otherTabDismissed && name && (
-        <div class="notice error" role="alert">
-          <span>{t('project.otherTab')}</span>
-          <button type="button" onClick={() => setOtherTabDismissed(true)}>
-            {t('collab.dismiss')}
-          </button>
-        </div>
-      )}
-      {collabNote && (
-        <div class="notice" role="status">
-          <span>{t('collab.reconnecting')}</span>
-        </div>
-      )}
-      {collabAlert && (
-        <div class="notice" role="alert">
-          <span>{collabAlert}</span>
-          <button type="button" onClick={() => setCollabAlert(null)}>
-            {t('collab.dismiss')}
-          </button>
-        </div>
-      )}
-      {collab && collabInfo && collabInfo.status === 'offline' && (
-        <div class="notice" role="status">
-          <span>{t('collab.offlineBanner')}</span>
-        </div>
-      )}
+      {(() => {
+        // Several notices can be true at once (backup, update, collaboration). Stack only the two
+        // most important ones, or a narrow screen loses the editor between them.
+        const notices: ComponentChildren[] = []
+        if (otherTab && !otherTabDismissed && name) notices.push(
+          <div class="notice error" role="alert" key="otherTab">
+            <span>{t('project.otherTab')}</span>
+            <button type="button" onClick={() => setOtherTabDismissed(true)}>{t('collab.dismiss')}</button>
+          </div>,
+        )
+        if (collabAlert) notices.push(
+          <div class="notice error" role="alert" key="collabAlert">
+            <span>{collabAlert}</span>
+            <button type="button" onClick={() => setCollabAlert(null)}>{t('collab.dismiss')}</button>
+          </div>,
+        )
+        if (update) notices.push(
+          <div class="notice" role="status" aria-label={t('pwa.reload')} key="update">
+            <span>{t(update.kind === 'waiting' ? 'pwa.update' : 'pwa.stale')}</span>
+            <button type="button" class="primary" onClick={() => void update.applyUpdate(() => flush.current?.() ?? Promise.resolve()).catch(reportReloadFailure)}>{t('pwa.reload')}</button>
+            <button type="button" onClick={() => setUpdate(null)}>{t('version.later')}</button>
+          </div>,
+        )
+        if (backupNote) notices.push(
+          <div class="notice" role="status" key="backup">
+            <span>{t(backupNote === 'full' ? 'backup.full' : 'backup.hint')}</span>
+            <button type="button" class="primary" onClick={guarded(backup)}>{t('backup.hint.now')}</button>
+            <button type="button" onClick={() => (saveBackupRecord(Date.now()), setBackupNote(null))}>{t('backup.hint.later')}</button>
+          </div>,
+        )
+        if (collabNote) notices.push(<div class="notice" role="status" key="reconnecting"><span>{t('collab.reconnecting')}</span></div>)
+        if (collab && collabInfo && collabInfo.status === 'offline') notices.push(<div class="notice" role="status" key="offline"><span>{t('collab.offlineBanner')}</span></div>)
+        return notices.slice(0, 2)
+      })()}
       {collab && collabInfo && collabInfo.following !== null && (
         <div class="collab-follow-bar" role="status">
           <span>{t('collab.following', { name: collabInfo.people.find((p) => p.id === collabInfo.following)?.name ?? '' })}</span>
@@ -822,17 +822,6 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           <span>{t('collab.pair.locked', { name: collabInfo.people.find((p) => p.id === collabInfo.driver)?.name ?? '' })}</span>
           <button type="button" onClick={() => collab.takeWheel()}>
             ✏️ {t('collab.pair.take')}
-          </button>
-        </div>
-      )}
-      {update && (
-        <div class="notice" role="status" aria-label={t('pwa.reload')}>
-          <span>{t(update.kind === 'waiting' ? 'pwa.update' : 'pwa.stale')}</span>
-          <button type="button" class="primary" onClick={() => void update.applyUpdate(() => flush.current?.() ?? Promise.resolve()).catch(reportReloadFailure)}>
-            {t('pwa.reload')}
-          </button>
-          <button type="button" onClick={() => setUpdate(null)}>
-            {t('version.later')}
           </button>
         </div>
       )}

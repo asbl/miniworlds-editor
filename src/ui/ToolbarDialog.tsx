@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { t, useLang, type MessageKey } from '../i18n'
+import { useModalDialog } from './useModalDialog'
 import { validName, type Dock, type ToolbarSpec, type WidgetSpec } from '../project/classToolbar'
 
 interface Props {
@@ -31,16 +32,12 @@ const DRAG_TYPE = 'text/plain'
  */
 export function ToolbarDialog({ className, initial, hasHandler, onApply, onClose }: Props) {
   useLang()
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useModalDialog()
   const [dock, setDock] = useState<Dock>(initial?.dock ?? 'right')
   const [widgets, setWidgets] = useState<WidgetSpec[]>(initial?.widgets ?? [])
   const [handler, setHandler] = useState(!hasHandler)
   const [selected, setSelected] = useState<number | null>(null)
   const [over, setOver] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
-  }, [])
 
   const names = () => new Set(widgets.flatMap((w) => (w.kind === 'counter' ? [w.name] : [])))
   const insert = (widget: WidgetSpec, at: number) => {
