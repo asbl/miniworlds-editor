@@ -35,15 +35,26 @@ export function attachInput(
   }
   const onKeyDown = key('keydown')
   const onKeyUp = key('keyup')
+  const held = new Set<number>()
   const onDown = (e: PointerEvent) => {
     canvas.focus()
     if (!forwardMouse()) return
     canvas.setPointerCapture?.(e.pointerId) // so the button release is seen even outside the canvas
-    send({ kind: 'mousedown', ...point(e), button: toPygameButton(e.button) })
+    const button = toPygameButton(e.button)
+    held.add(button)
+    send({ kind: 'mousedown', ...point(e), button })
   }
-  // a touch gesture can be cancelled by the browser (scroll, notification); release the button all the same,
-  // otherwise the program keeps seeing a held-down mouse after the finger is gone
-  const onUp = (e: PointerEvent) => forwardMouse() && send({ kind: 'mouseup', ...point(e), button: toPygameButton(e.button) })
+  const onUp = (e: PointerEvent) => {
+    const button = toPygameButton(e.button)
+    held.delete(button)
+    if (forwardMouse()) send({ kind: 'mouseup', ...point(e), button })
+  }
+  // A touch gesture can be cancelled by the browser (scroll, notification). The event reports no button, so release
+  // what was really pressed — otherwise the program keeps seeing a held-down mouse after the finger is gone.
+  const onCancel = (e: PointerEvent) => {
+    if (forwardMouse()) for (const button of held) send({ kind: 'mouseup', ...point(e), button })
+    held.clear()
+  }
   const onMove = (e: PointerEvent) => forwardMouse() && send({ kind: 'mousemove', ...point(e), buttons: buttons(e) })
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
@@ -56,7 +67,7 @@ export function attachInput(
   canvas.addEventListener('keyup', onKeyUp)
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointerup', onUp)
-  canvas.addEventListener('pointercancel', onUp)
+  canvas.addEventListener('pointercancel', onCancel)
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('wheel', onWheel, { passive: false })
   canvas.addEventListener('contextmenu', noMenu)
@@ -65,7 +76,7 @@ export function attachInput(
     canvas.removeEventListener('keyup', onKeyUp)
     canvas.removeEventListener('pointerdown', onDown)
     canvas.removeEventListener('pointerup', onUp)
-    canvas.removeEventListener('pointercancel', onUp)
+    canvas.removeEventListener('pointercancel', onCancel)
     canvas.removeEventListener('pointermove', onMove)
     canvas.removeEventListener('wheel', onWheel)
     canvas.removeEventListener('contextmenu', noMenu)
