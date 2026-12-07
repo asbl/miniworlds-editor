@@ -13,8 +13,9 @@ Eingabe berühren, neu gefahren.
 ## Ergebnis
 
 **Ein P1**, und zwar der Fehler, den genau dieser Umbau erzeugt: Der Python-Einstellungsdialog öffnete nicht mehr.
-Dazu ein P2 (die Fokusrückgabe überschrieb ein gewolltes Fokusziel) und ein P3 (eine abgebrochene Zeigergeste meldete
-die falsche Taste). Alle drei behoben, zu jedem eine Prüfung, die gegen die alte Fassung fehlschlägt.
+Dazu zwei P2 (der eingebettete Editor konnte kein Programm mehr starten; die Fokusrückgabe überschrieb ein gewolltes
+Fokusziel) und ein P3 (eine abgebrochene Zeigergeste meldete die falsche Taste). Alle behoben, zu jedem eine Prüfung,
+die gegen die alte Fassung fehlschlägt.
 
 Der Durchgang selbst ist in Ordnung: Die elfteilige Umstellung auf einen Hook, die feste Positionierung der Menüs,
 die gestapelten Hinweise und die gemessenen Spaltenbreiten halten, was der Commit-Text verspricht.
@@ -39,6 +40,22 @@ hängen ihre Komponente zusammen mit dem Dialog ein und bleiben beim Standard `t
 Projektmenü an.
 
 ## P2 — behoben
+
+### Die einbettende Seite konnte kein Programm starten
+
+Gefunden erst durch die CI, nicht im Lesedurchgang: `test/embed.py` scheiterte an sechs Prüfungen, und zwar schon auf
+`e2480da` (nachgestellt in einem Arbeitsverzeichnis auf diesem Stand, `main` läuft durch). Nach einem `load` hängt
+[EmbedApp](../../src/embed/EmbedApp.tsx) die Projektansicht neu ein (`key={revision}`); den Einsprung für `run` meldet
+[ProjectView](../../src/ui/ProjectView.tsx) in einem `useEffect`, also erst nach dem ersten Bild. Die Seite schickt
+`run` aber, sobald sie `loaded` gesehen hat — ein Wettlauf, den die zusätzliche Renderrunde des Durchgangs verliert:
+Die Antwort war `run: the editor is not ready`, und das Programm startete nie.
+
+Behoben: Die Anmeldung passiert in einem `useLayoutEffect`, also mit demselben Commit wie das Einbauen der Ansicht. Ein
+`run`, das vor dem ersten `load` kommt, meldet weiterhin „nicht bereit“ — das ist die zugesagte Ausnahme, nicht der
+Normalfall.
+
+Lehre für dieses Audit: Die Suiten mit eigenem Server waren ausgelassen worden, weil sie „den Diff nicht berühren“.
+`embed` tut es sehr wohl, weil die einbettende Seite dieselbe Projektansicht benutzt.
 
 ### Die Fokusrückgabe riss den Fokus an sich
 

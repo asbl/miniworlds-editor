@@ -46,9 +46,14 @@ address“) fehl. Allein gefahren: 34 von 34 grün. Die Prüfung hängt an echte
 | input (19) | grün |
 | world (23) | grün |
 | run | grün |
+| embed (eigener Server, 9 Einbettungsseiten) | grün — **rot vor der Korrektur**, siehe unten |
 
-Nicht gefahren: `embed.py`, `pwa.py`, `selfhost.py`, `collab.py`, `git.py`, `backend.py`, `assist.py`, `student.py`,
-`live.py` — sie brauchen eigene Server, Netz oder ein Klassen-Backend und berühren diesen Diff nicht.
+Nicht gefahren: `pwa.py`, `selfhost.py`, `collab.py`, `git.py`, `backend.py`, `assist.py`, `student.py`, `live.py` —
+sie brauchen einen eigenen Server, Netz oder ein Klassen-Backend.
+
+`embed.py` stand zuerst auf dieser Liste und **hätte nicht darauf stehen dürfen**: Die einbettende Seite benutzt
+dieselbe Projektansicht wie der Editor. Sie war denn auch die einzige Suite, die in der CI rot war (sechs Prüfungen,
+`FAILED: embed`); nach der Korrektur läuft sie lokal und in der CI durch.
 
 ## Reproduktion der drei Befunde
 
@@ -76,3 +81,12 @@ Expect "to_be_focused" locator(".cm-content")
 ```
 
 Mit der Korrektur: 5 von 5 grün.
+
+**P2 (Embed)** — `test/embed.py` auf `e2480da` in einem eigenen Arbeitsverzeichnis, gegen `c0c9f89` (main) und nach der
+Korrektur:
+
+```
+e2480da  FAIL the page can start the program  … {'type': 'error', 'id': 'run1', 'message': 'run: the editor is not ready'}
+c0c9f89  all passed
+danach   all passed
+```
