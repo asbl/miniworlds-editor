@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useMemo, useRef, useState } from 'preact/hooks'
+import { useModalDialog } from '../ui/useModalDialog'
 import { t, useLang } from '../i18n'
 import { qrModules, qrSvg } from '../share/qr'
 import type { Collab } from './collab'
@@ -46,7 +47,7 @@ function CopyRow({ link, label, button, big }: { link: string; label: string; bu
 /** Start or join a room, invite people and manage the active session. */
 export function CollabDialog({ collab, onStart, onStop, onJoin, onCode, onRename, initialName, onClose }: Props) {
   useLang()
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useModalDialog()
   const info = useCollabInfo(collab)
   const [name, setName] = useState(initialName)
   const [busy, setBusy] = useState(false)
@@ -57,10 +58,6 @@ export function CollabDialog({ collab, onStart, onStop, onJoin, onCode, onRename
   const readInvite = collab && !collab.readOnly ? collab.readInvite() : null
   const readLink = readInvite ? roomLink(readInvite, baseUrl()) : ''
   const qr = useMemo(() => (link ? qrModules(link) : null), [link])
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
-  }, [])
 
   async function run(action: () => Promise<void>) {
     setBusy(true)

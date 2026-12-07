@@ -29,10 +29,15 @@ export function clampWidth(panel: Panel, width: number, bodyWidth: number, other
  * The widths to apply in a container of this width: the chosen widths, reduced where a smaller window cannot hold them
  * (the choice itself stays as it was, so a big window gets it back). The sidebar goes first, the world takes what is left.
  */
-export function effectiveWidths(widths: PanelWidths, bodyWidth: number): PanelWidths {
+export function effectiveWidths(
+  widths: PanelWidths,
+  bodyWidth: number,
+  /** The width a column has when nothing was chosen; the stylesheet narrows the world on mid-size windows. */
+  defaults: Record<Panel, number> = { sidebar: PANEL_LIMITS.sidebar.fallback, world: PANEL_LIMITS.world.fallback },
+): PanelWidths {
   if (bodyWidth <= 0) return widths
-  const sidebar = widths.sidebar === null ? null : clampWidth('sidebar', widths.sidebar, bodyWidth, widths.world ?? PANEL_LIMITS.world.fallback)
-  const world = widths.world === null ? null : clampWidth('world', widths.world, bodyWidth, sidebar ?? PANEL_LIMITS.sidebar.fallback)
+  const sidebar = widths.sidebar === null ? null : clampWidth('sidebar', widths.sidebar, bodyWidth, widths.world ?? defaults.world)
+  const world = widths.world === null ? null : clampWidth('world', widths.world, bodyWidth, sidebar ?? defaults.sidebar)
   return { sidebar, world }
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { useModalDialog } from './useModalDialog'
 import { t } from '../i18n'
 import type { Workspace } from '../workspace'
 import type { GitOperationOptions } from '../git/network'
@@ -14,7 +15,7 @@ interface Props {
 
 /** The Git engine is loaded only when the optional Git UI is opened. */
 export function GitDialog({ workspace, clone, onClone, onPulled, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useModalDialog()
   const [repo, setRepo] = useState<Repository | null>(null)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -35,7 +36,6 @@ export function GitDialog({ workspace, clone, onClone, onPulled, onClose }: Prop
   const credentials = { username, token }
 
   useEffect(() => {
-    dialog.current?.showModal()
     let stale = false
     void import('../git/repository').then(async ({ Repository }) => {
       const opened = clone ? null : await Repository.open(workspace)

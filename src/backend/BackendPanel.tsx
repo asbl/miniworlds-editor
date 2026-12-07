@@ -38,7 +38,18 @@ export function BackendPanel({ renderHeader, idleMinutes, dialog, onDialogChange
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => connection?.subscribe(() => render(n => n + 1)), [connection])
   useEffect(() => setAnswerEdits({}), [connection])
-  useEffect(() => { setError(''); if (dialog && !ref.current?.open) ref.current?.showModal() }, [dialog])
+  const dialogOpener = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    setError('')
+    if (dialog && !ref.current?.open) {
+      dialogOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      ref.current?.showModal()
+    } else if (!dialog && dialogOpener.current) {
+      // the dialog is removed from the DOM; restore the focus the browser would lose with it
+      if (dialogOpener.current.isConnected) dialogOpener.current.focus()
+      dialogOpener.current = null
+    }
+  }, [dialog])
   const pending = manager.pendingCodes()
   const [note, setNote] = useState('')
   const latest = useRef({ connection, flush, onOpen, onLogout, idleMinutes })

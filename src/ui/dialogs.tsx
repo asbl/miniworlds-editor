@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
+import { useModalDialog } from './useModalDialog'
 import { t, useLang, type MessageKey } from '../i18n'
 
 export interface RadioOption {
@@ -101,21 +102,15 @@ export function DialogHost() {
 
 function DialogView({ pending, close }: { pending: Pending; close: () => void }) {
   const { spec, resolve } = pending
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useModalDialog()
   const [values, setValues] = useState<Values>(() =>
     Object.fromEntries((spec.fields ?? []).map((f) => [f.key, f.kind === 'text' ? (f.initial ?? '') : f.initial])),
   )
   const [error, setError] = useState<string | null>(null)
 
+  // the question is already open here, so the first text field can take the caret
   useEffect(() => {
-    const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
-    dialog?.querySelector<HTMLInputElement>('input[type=text]')?.select()
-    // the next question replaces this element (a new key) or the host goes away: close first, so that the focus goes
-    // back to the button that opened it instead of landing on <body>
-    return () => {
-      if (dialog?.open) dialog.close()
-    }
+    ref.current?.querySelector<HTMLInputElement>('input[type=text]')?.select()
   }, [])
 
   const finish = (result: Values | null) => {

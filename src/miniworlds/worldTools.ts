@@ -26,6 +26,7 @@ export function attachWorldTools(
     const p = point(e)
     controller.pointerMove(p.x, p.y)
   }
+  // pointercancel is a release too: a cancelled touch gesture must not leave a figure half-dragged
   const onUp = () => void controller.pointerUp()
   const onContext = (e: MouseEvent) => {
     if (!controller.interactive) return
@@ -42,12 +43,14 @@ export function attachWorldTools(
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerup', onUp)
+  canvas.addEventListener('pointercancel', onUp)
   canvas.addEventListener('contextmenu', onContext)
   canvas.addEventListener('keydown', onKey)
   return () => {
     canvas.removeEventListener('pointerdown', onDown)
     canvas.removeEventListener('pointermove', onMove)
     canvas.removeEventListener('pointerup', onUp)
+    canvas.removeEventListener('pointercancel', onUp)
     canvas.removeEventListener('contextmenu', onContext)
     canvas.removeEventListener('keydown', onKey)
   }

@@ -50,6 +50,11 @@ describe('effectiveWidths', () => {
   it('counts a default width of the other column', () => {
     expect(effectiveWidths({ sidebar: 560, world: null }, 1000).sidebar).toBe(240)
   })
+  it('uses the narrower stylesheet default of the mid-size world column', () => {
+    const defaults = { sidebar: 250, world: 340 }
+    expect(effectiveWidths({ sidebar: 280, world: null }, 950, defaults)).toEqual({ sidebar: 280, world: null })
+    expect(effectiveWidths({ sidebar: 560, world: null }, 950, defaults).sidebar).toBe(290)
+  })
   it('ignores an unknown container width', () => {
     expect(effectiveWidths({ sidebar: 300, world: null }, 0)).toEqual({ sidebar: 300, world: null })
   })

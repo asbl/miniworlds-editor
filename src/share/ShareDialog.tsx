@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useModalDialog } from '../ui/useModalDialog'
 import { t, useLang } from '../i18n'
 import { LIBRARY } from '../miniworlds/imageLibrary'
 import { mimeOf } from '../miniworlds/imageLibrary'
@@ -17,16 +18,13 @@ const baseUrl = () => `${location.origin}${location.pathname}`
  */
 export function ShareDialog({ context, onClose }: { context: ShareContext; onClose: () => void }) {
   useLang()
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useModalDialog()
   const [allowed, setAllowed] = useState<ReadonlySet<string>>(new Set())
   const [copied, setCopied] = useState(false)
   const report = useMemo(() => classifyImages(Object.keys(context.files), context.provenance, LIBRARY_IDS), [context])
   const previews = useMemo(() => Object.fromEntries(report.uploads.map((path) => [path, URL.createObjectURL(new Blob([context.files[path] as BlobPart], { type: mimeOf(path) }))])), [report, context])
 
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
-    return () => Object.values(previews).forEach((u) => URL.revokeObjectURL(u))
-  }, [previews])
+  useEffect(() => () => Object.values(previews).forEach((u) => URL.revokeObjectURL(u)), [previews])
 
   const link = useMemo(
     () => encodeLink(buildPayload({ ...context, libraryIds: LIBRARY_IDS, allowed }), baseUrl()),

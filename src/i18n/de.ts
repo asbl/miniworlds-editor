@@ -47,6 +47,7 @@ export const de = {
 
   'project.untitled': 'Mein Projekt',
   'project.menu': 'Projekt',
+  'project.openWithCode': 'Projekt mit Code öffnen',
   'project.new': 'Neues Projekt …',
   'project.rename': 'Umbenennen …',
   'project.duplicate': 'Duplizieren',
