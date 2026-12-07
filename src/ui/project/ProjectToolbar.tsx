@@ -39,9 +39,10 @@ interface Props {
 
 /** Everything above the three columns: run, version, packages, notices, and the pane tabs on narrow screens. */
 export function ProjectToolbar(p: Props) {
-  const pythonDialog = useModalDialog()
   const [localPythonOpen, setLocalPythonOpen] = useState(false)
   const pythonOpen = p.pythonSettingsOpen ?? localPythonOpen
+  // the dialog is rendered only while it is open, so the hook has to know when that starts
+  const pythonDialog = useModalDialog(pythonOpen)
   const closePython = () => p.onClosePythonSettings ? p.onClosePythonSettings() : setLocalPythonOpen(false)
   const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null)
   const { program, settings, versions } = p
