@@ -183,7 +183,6 @@ with sync_playwright() as p:
     before = page.locator(".cm-content").inner_text()
     button.focus()
     page.keyboard.press("Enter")
-    page.keyboard.press("Tab")
     expect(page.get_by_role("menuitem", name="Vorwärts bewegen", exact=True)).to_be_focused()
     page.keyboard.press("Tab")
     help_item = page.get_by_role("menuitem", name="Erklärung zu „Vorwärts bewegen“", exact=True)
