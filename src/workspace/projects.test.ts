@@ -11,6 +11,8 @@ describe('project store', () => {
     expect((await (await store.open('Zebra')).fs.read('main.py'))).toBe('x')
     await store.remove('Zebra')
     expect(await store.exists('Zebra')).toBe(false)
+    await expect(store.open('Zebra', false)).rejects.toHaveProperty('name', 'NotFoundError')
+    expect(await store.exists('Zebra')).toBe(false)
   })
   it('validates names', () => {
     expect(validateProjectName('  Mein Projekt ')).toBe('Mein Projekt')

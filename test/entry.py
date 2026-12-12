@@ -87,6 +87,38 @@ with sync_playwright() as p:
     check("the copy starts without asking", eventually(lambda: "aus start.py" in play.inner_text(".console-lines"), 120000) and play.locator("dialog[open]").count() == 0, play.inner_text(".console-lines")[-200:])
     play.close()
 
+    # ---- the chosen file is marked and can be changed through the file actions
+    check("the start file is marked", page.locator(".tree .row", has_text="start.py").locator(".start-file-badge").is_visible())
+    page.get_by_role("button", name="Aktionen für helfer.py", exact=True).click()
+    page.get_by_role("menuitem", name="Als Startdatei festlegen").click()
+    check("the marker moves to the new start file", eventually(lambda: page.locator(".tree .row", has_text="helfer.py").locator(".start-file-badge").is_visible(), 5000))
+    page.reload()
+    # The copy opened in the other tab was the last project opened in this browser.
+    page.get_by_role("button", name="Projekt:").click()
+    page.get_by_role("menuitem", name="Projekt öffnen …", exact=True).click()
+    chooser = page.get_by_role("dialog", name="Projekt öffnen")
+    chooser.get_by_role("radio", name="Auswahl", exact=True).check()
+    chooser.get_by_role("button", name="Projekt öffnen", exact=True).click()
+    check("the new start file stays selected after reload", eventually(lambda: page.locator(".tree .row", has_text="helfer.py").locator(".start-file-badge").is_visible(), 10000))
+    page.locator(".tree .row-main", has_text="helfer.py").click()
+    page.locator(".cm-content").press("Control+a")
+    page.keyboard.insert_text('print("aus helfer.py")')
+    page.click(".toolbar .run")
+    check("Start runs the newly selected file", eventually(lambda: "aus helfer.py" in console(page), 60000))
+
+    # ---- a backup restores the chosen file without converting the project
+    page.get_by_role("button", name="Projekt:").click()
+    with page.expect_download() as downloaded:
+        page.get_by_role("menuitem", name="ZIP herunterladen", exact=True).click()
+    page.locator('input[accept=".zip,application/zip"]').set_input_files({
+        "name": "Sicherung.zip", "mimeType": "application/zip", "buffer": downloaded.value.path().read_bytes(),
+    })
+    page.locator("dialog[open]").get_by_role("button", name="OK", exact=True).click()
+    check("the restored backup starts with the same file", eventually(lambda:
+          "Sicherung" in page.inner_text(".topbar") and
+          page.locator(".tree .row", has_text="helfer.py").locator(".start-file-badge").is_visible(), 10000))
+    check("backup metadata stays out of the project files", not any(name in page.locator(".tree").inner_text() for name in ("project.toml", "miniworlds-editor-backup")))
+
     # ---- a single .py file: no question at all
     page.locator("input[webkitdirectory]").set_input_files(single)
     check("import selects the only Python file", eventually(lambda: "Einzel" in page.inner_text(".topbar") and page.locator("dialog[open]").count() == 0, 20000), page.inner_text(".topbar"))

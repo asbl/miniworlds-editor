@@ -6,7 +6,7 @@ import type { TraceLocation } from '../runtime/traceback'
 import type { TraceView } from '../trace/useTrace'
 import { TracePanel } from '../trace/TracePanel'
 import { Console } from './Console'
-import { openContextMenu } from './ContextMenu'
+import { contextMenuButton, openContextMenu } from './ContextMenu'
 
 /** What the drawer shows: none of its tabs, or one of them. */
 export type DrawerTab = 'tasks' | 'console' | 'trace'
@@ -155,10 +155,9 @@ export function WorldDrawer({ active, tabs, onShow, onToggle, tasks, lines, wait
           <span class="world-tabs-actions">
             {consoleOpen && <button type="button" onClick={watched?.onClear ?? onClear} disabled={lines.length === 0}>{t('console.clear')}</button>}
             {onReport && !watched && (
-              <button type="button" aria-label={t('console.actions')} aria-haspopup="menu" onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect()
-                openContextMenu(rect.right, rect.bottom, [{ text: t('console.report'), run: onReport }])
-              }}>⋯</button>
+              <button type="button" aria-label={t('console.actions')} {...contextMenuButton(({ clientX, clientY, trigger }) => {
+                openContextMenu(clientX, clientY, [{ text: t('console.report'), run: onReport }], trigger)
+              })}>⋯</button>
             )}
           </span>
         )}

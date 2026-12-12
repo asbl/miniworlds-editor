@@ -360,7 +360,7 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
    * One program at a time: a running one is stopped first. Only the starts take turns, so that two calls made together
    * cannot share a waiter: the second one waits until the first has started, then stops it like any running program.
    */
-  async run(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean } = {}): Promise<RunResult> {
+  async run(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean; signal?: AbortSignal } = {}): Promise<RunResult> {
     if (this.runBusy) await new Promise<void>((resolve) => this.runQueue.push(resolve))
     this.runBusy = true
     let started: { result: Promise<RunResult> }
@@ -376,9 +376,12 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
   }
 
   /** Stops what is running, boots if needed and asks the worker to run. The result is wrapped so that it is not awaited here. */
-  private async startRun(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean }): Promise<{ result: Promise<RunResult> }> {
+  private async startRun(files: Record<string, Uint8Array>, entry: string, config: RuntimeConfig, options: { scenario?: boolean; signal?: AbortSignal }): Promise<{ result: Promise<RunResult> }> {
+    options.signal?.throwIfAborted()
     if (this.state.phase === 'running' || this.state.phase === 'stopping') await this.stop()
+    options.signal?.throwIfAborted()
     await this.ensureBooted(config)
+    options.signal?.throwIfAborted()
     const worker = this.worker
     if (!worker) return { result: Promise.resolve({ ...NO_CHANGES, error: null, stopped: true }) }
     const buffers: Record<string, ArrayBuffer> = {}

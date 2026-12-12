@@ -114,7 +114,7 @@ with sync_playwright() as p:
     run.click()
     check("runs again", eventually(lambda: page.get_by_text("Bereit").count() >= 0 and "Programm gestartet" in page.inner_text(".console-lines"), 60000))
     time.sleep(4)
-    page.locator(".menu-button", has_text="⤢").click()
+    page.get_by_role("button", name="Ansicht ▾", exact=True).click()
     with page.expect_download() as download:
         page.get_by_role("menuitem", name="Bild der Welt").click()
     check("picture is a PNG file", download.value.suggested_filename.endswith(".png"))

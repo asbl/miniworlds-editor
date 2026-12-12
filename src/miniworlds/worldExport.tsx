@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { infoDialog, openDialog } from '../ui/dialogs'
 import type { MiniworldsController } from './controller'
 
-/** "Welt speichern": the code of the world as it stands, to copy or to insert into the program. */
+/** Show the current world's Python code for copying or inserting into the program. */
 export async function saveWorldDialog(controller: MiniworldsController, onInsert?: (code: string) => void): Promise<void> {
   let code = ''
   try {

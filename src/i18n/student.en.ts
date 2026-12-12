@@ -21,7 +21,7 @@ export const studentEn: Record<keyof typeof studentDe, string> = {
   'explain.key': 'The key {key} is not in the dictionary. A typo? Check first with “if key in dictionary:”.',
   'explain.int': '{value} cannot be turned into a number. Does the text contain letters, spaces or a comma instead of a dot?',
   'explain.module.classes': 'There is no file for “{name}”. Your own classes live in classes/Name.py and are fetched with “from classes.Name import Name”. Is the file name right?',
-  'explain.module': 'There is no module “{name}”. A typo? Install extra packages under “Project → Python … → Packages”.',
+  'explain.module': 'There is no module “{name}”. A typo? Install extra packages under “Project → Python settings … → Packages”.',
   'explain.circular': 'Two files import each other, which goes in a circle. Import inside the method that needs the class (instead of at the top), or move shared things out.',
   'explain.import': '“{module}” has no “{name}”. A typo? Is the class called something else in that file?',
   'explain.file': 'The file “{file}” does not exist. Upper and lower case matter; images are usually in the images/ folder. Look in the file tree.',

@@ -62,10 +62,10 @@ with sync_playwright() as p:
     page.get_by_role("tab", name="Klassen").click()
     row = page.locator(".uml-world-hint")
     check("without a world the class list says where to start one", eventually(lambda: row.count() == 1, 240000), "no hint after the diagram loaded")
-    check("the row names the mode and the run", all(part in row.inner_text() for part in ("Experimentieren", "▷")), row.inner_text())
+    check("the row explains that the world starts paused", "pausiert" in row.inner_text(), row.inner_text())
     row.get_by_role("button", name="Experimentieren starten").click()
     check("its button switches to the experiment mode", eventually(lambda: switch.get_by_role("button", name="Experimentieren", exact=True).get_attribute("aria-pressed") == "true", 8000))
-    check("in the experiment mode the row only asks for the run", eventually(lambda: row.get_by_role("button").count() == 0, 8000), row.inner_text())
+    check("the class button starts the world paused", eventually(lambda: page.locator(".world-paused-hint").is_visible(), 60000))
     page.get_by_role("tab", name="Dateien").click()
     page.locator(".mode-switch").get_by_role("button", name="Programm").click()
     check("back in program mode the hint card is there", eventually(lambda: hint(page).is_visible(), 8000))
@@ -73,13 +73,12 @@ with sync_playwright() as p:
     hint(page).get_by_role("button", name="Experimentieren starten").click()
     check("hint button switches to the experiment mode", eventually(lambda: switch.get_by_role("button", name="Experimentieren", exact=True).get_attribute("aria-pressed") == "true"))
     check("hint card disappears in experiment mode", eventually(lambda: hint(page).count() == 0))
-    page.locator(".world-head .menu-button").click()
-    menu = page.locator(".menu-items")
-    check("the world menu offers the auto reload choice", eventually(lambda: menu.get_by_role("menuitemcheckbox", name="Bei Änderungen neu starten").count() == 1, 5000), menu.inner_text())
-    menu.get_by_role("menuitemcheckbox", name="Bei Änderungen neu starten").click()
+    check("the hint button starts the world paused", eventually(lambda: page.locator(".world-paused-hint").is_visible(), 60000))
+    auto_reload = page.locator(".world-mode").get_by_role("checkbox", name="Bei Änderungen neu starten")
+    check("the experiment mode offers the auto reload choice", auto_reload.is_visible() and auto_reload.is_checked())
+    auto_reload.uncheck()
     check("switching it off is remembered", page.evaluate("localStorage.getItem('miniworlds-editor.autoreload')") == "off")
-    page.locator(".world-head .menu-button").click()
-    page.locator(".menu-items").get_by_role("menuitemcheckbox", name="Bei Änderungen neu starten").click()
+    auto_reload.check()
     check("and on again", page.evaluate("localStorage.getItem('miniworlds-editor.autoreload')") == "on")
 
     page.reload()
@@ -92,6 +91,7 @@ with sync_playwright() as p:
 
     # --- the card is hidden while a program runs
     page.locator(".tree .row-main", has_text="main.py").click()
+    starter_code = page.locator(".cm-content").inner_text()
     page.click(".cm-content")
     page.keyboard.press("Control+A")
     page.keyboard.insert_text("import time\nwhile True:\n    time.sleep(0.1)\n")
@@ -101,9 +101,11 @@ with sync_playwright() as p:
     check("hint card returns when the program is stopped", eventually(lambda: hint(page).count() == 1, 30000))
 
     # --- keyboard: the hint button is reachable and works
+    page.locator(".cm-content").press("Control+a")
+    page.keyboard.insert_text(starter_code)
     hint(page).get_by_role("button", name="Experimentieren starten").focus()
     page.keyboard.press("Enter")
-    check("hint button works with the keyboard", eventually(lambda: hint(page).count() == 0))
+    check("hint button works with the keyboard", eventually(lambda: page.locator(".world-paused-hint").is_visible(), 60000))
     # --- closing the card is remembered
     page.locator(".mode-switch").get_by_role("button", name="Programm").click()
     check("card is back in program mode", eventually(lambda: hint(page).is_visible()))
@@ -124,7 +126,7 @@ with sync_playwright() as p:
     # --- an engine too old for the experiment mode: no offer, button disabled and explained
     page = open_page(browser, "de-DE", errors=errors)
     page.get_by_role("button", name="Projekt:").click()
-    page.get_by_role("menuitem", name="Python …").click()
+    page.get_by_role("menuitem", name="Python-Einstellungen …").click()
     options = page.locator("dialog[open] .python-version select option")
     old = eventually(lambda: options.filter(has_text="eingeschränkt").count() > 0, 60000)
     check("catalog offers a restricted (old) version", old)
@@ -147,6 +149,7 @@ with sync_playwright() as p:
     page.locator(".loading-banner").wait_for(state="hidden", timeout=150000)
     hint(page).get_by_role("button", name="Experimentieren starten").click()
     check("hint button works on a phone", eventually(lambda: hint(page).count() == 0))
+    check("the phone shows the paused world", eventually(lambda: page.locator(".world-paused-hint").is_visible(), 60000))
     page.context.close()
 
     # --- a finger on a small screen: every bar keeps one row, so the world gets the height
@@ -164,10 +167,30 @@ with sync_playwright() as p:
 
     # --- the world starts paused: the panel says so, where the run is started, and offers the way on
     page = open_page(browser, "de-DE", errors=errors)
+    page.wait_for_function("() => document.querySelector('.world-status')?.textContent.includes('Bereit')", timeout=90000)
+    page.evaluate("""() => {
+        const getFile = FileSystemFileHandle.prototype.getFile
+        let hold = true
+        FileSystemFileHandle.prototype.getFile = async function (...args) {
+            if (hold && this.name === 'main.py') {
+                hold = false
+                await new Promise(resolve => { window.releaseStartRead = resolve })
+            }
+            return getFile.apply(this, args)
+        }
+    }""")
+    hint(page).get_by_role("button", name="Experimentieren starten").click()
+    page.wait_for_function("() => typeof window.releaseStartRead === 'function'")
+    page.locator(".toolbar").get_by_role("button", name="Stoppen").click()
+    page.evaluate("window.releaseStartRead()")
+    check("Stop cancels the experiment during preparation", page.locator(".toolbar .run").inner_text().endswith("Starten"))
+    page.locator(".mode-switch").get_by_role("button", name="Programm", exact=True).click()
     page.locator(".mode-switch").get_by_role("button", name="Experimentieren", exact=True).click()
+    check("the mode switch alone leaves the program stopped", page.locator(".toolbar .run").inner_text().endswith("Starten"))
     page.locator(".toolbar .run").click()
     paused = page.locator(".world-paused-hint")
     check("a paused world is announced beside its controls", eventually(lambda: paused.is_visible(), 180000))
+    check("only the uncancelled world started", page.locator(".console-lines").text_content().count("Programm gestartet") == 1)
     check("the status line says the world is paused", page.locator(".world-status").inner_text().startswith("Pausiert") and "Läuft" not in page.locator(".world-status").inner_text(), page.locator(".world-status").inner_text())
     check("one actor is counted in the singular", "1 Figur" in page.locator(".mw-info").inner_text() and "1 Figuren" not in page.locator(".mw-info").inner_text(), page.locator(".mw-info").inner_text())
     check("the note names the reason and the button", all(s in paused.inner_text() for s in ("pausiert", "Weiter")), paused.inner_text())

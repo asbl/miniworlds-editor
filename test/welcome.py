@@ -53,7 +53,7 @@ with sync_playwright() as p:
     page.click(".topbar .menu-button >> nth=0")
     items = page.inner_text(".menu-items")
     check("the untouched starter project was replaced, not left behind", "Mein Projekt" not in items, items)
-    check("the project menu points to the import help and the welcome card", "Importieren" in items and "Erste Schritte" in items, items)
+    check("the project menu points to the import help and the welcome card", "Projekt importieren" in items and "Erste Schritte" in items, items)
     page.keyboard.press("Escape")
 
     # --- 3. once only
@@ -64,7 +64,7 @@ with sync_playwright() as p:
 
     # --- 4. the card can be opened again and the import guide stands on its own
     page.click(".topbar .menu-button >> nth=0")
-    page.locator(".menu-items button", has_text="Importieren").click()
+    page.get_by_role("menuitem", name="Projekt importieren …", exact=True).click()
     page.wait_for_selector("dialog.welcome[open] .import-ways")
     check("the guide opens from the menu", "Projekt importieren" in page.inner_text("dialog.welcome"))
     page.keyboard.press("Escape")
@@ -76,7 +76,7 @@ with sync_playwright() as p:
         z.writestr("main.py", "import miniworlds as mw\nwelt = mw.World(100, 100)\nwelt.run()\n")
     with page.expect_file_chooser() as chooser:
         page.click(".topbar .menu-button >> nth=0")
-        page.locator(".menu-items button", has_text="Importieren").click()
+        page.get_by_role("menuitem", name="Projekt importieren …", exact=True).click()
         page.get_by_role("button", name="ZIP-Datei auswählen").click()
     chooser.value.set_files(zpath)
     page.wait_for_selector("dialog.dialog[open]")  # "1 Dateien importiert."
@@ -96,13 +96,22 @@ with sync_playwright() as p:
     check("both files are in the project", "helfer.py" in tree and "main.py" in tree, tree)
 
     # --- 6. backup button
-    check("a backup button is always in the top bar", page.locator(".backup-button").count() == 1)
+    check("a backup button is visible in the wide top bar", page.locator(".backup-button").is_visible())
     with page.expect_download() as download:
         page.click(".backup-button")
     check("it downloads the project as a ZIP", download.value.suggested_filename.endswith(".zip"), download.value.suggested_filename)
     download.value.cancel()
     check("does not claim the download was saved (it may be cancelled)", eventually(lambda: page.locator(".notice").count() == 0, 3000))
     check("the status bar says where the project lives", "nur auf diesem gerät" in page.inner_text(".status").lower(), page.inner_text(".status"))
+    page.set_viewport_size({"width": 390, "height": 800})
+    check("the mobile top bar leaves room for the project menu", not page.locator(".backup-button").is_visible())
+    page.evaluate("localStorage.removeItem('miniworlds-editor.backup')")
+    page.get_by_role("button", name="Projekt:").click()
+    with page.expect_download() as menu_download:
+        page.get_by_role("menuitem", name="ZIP herunterladen", exact=True).click()
+    check("the mobile menu downloads the same ZIP", menu_download.value.suggested_filename == download.value.suggested_filename)
+    check("the menu download also updates the backup reminder", bool(page.evaluate("localStorage.getItem('miniworlds-editor.backup')")))
+    menu_download.value.cancel()
     ctx.close()
 
     # --- 7. choosing "Eigene Welt": the starter figure, running it, the start-up display

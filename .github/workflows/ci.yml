@@ -59,7 +59,7 @@ jobs:
         if: success() || failure()
         run: |
           failed=""
-          for t in engine preferences pwa embed selfhost csp git collab; do python test/$t.py chromium || failed="$failed $t"; done
+          for t in engine preferences pwa embed selfhost csp git collab images; do python test/$t.py chromium || failed="$failed $t"; done
           test -z "$failed" || { echo "FAILED:$failed"; exit 1; }
 
       - name: Memory

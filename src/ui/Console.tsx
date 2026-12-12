@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState, useId } from 'preact/hooks'
 import { t, useLang } from '../i18n'
-import { openContextMenu } from './ContextMenu'
+import { contextMenuButton, openContextMenu } from './ContextMenu'
 import { linkify, type TraceLocation } from '../runtime/traceback'
 import type { ConsoleLine } from '../runtime/runner'
 import { helpHref } from '../api/manual'
@@ -65,10 +65,9 @@ export function Console({
           </button>
           <span class="console-actions">
             {open && <button type="button" onClick={onClear} disabled={lines.length === 0}>{t('console.clear')}</button>}
-            {onReport && <button type="button" aria-label={t('console.actions')} aria-haspopup="menu" onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect()
-              openContextMenu(rect.right, rect.bottom, [{ text: t('console.report'), run: onReport }])
-            }}>⋯</button>}
+            {onReport && <button type="button" aria-label={t('console.actions')} {...contextMenuButton(({ clientX, clientY, trigger }) => {
+              openContextMenu(clientX, clientY, [{ text: t('console.report'), run: onReport }], trigger)
+            })}>⋯</button>}
           </span>
         </div>
       )}

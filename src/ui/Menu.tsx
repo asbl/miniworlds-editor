@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 export interface MenuItem {
   label: string
@@ -21,33 +21,38 @@ export interface MenuItem {
 
 /** Small dropdown menu; closes on outside click, Escape and selection. */
 export function Menu({ label, items, title, align = 'left' }: { label: ComponentChildren; items: MenuItem[]; title?: string; align?: 'left' | 'right' }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<false | 'first' | 'last'>(false)
   const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ left: 0, top: 0 })
 
   const close = () => {
     setOpen(false)
-    const trigger = root.current?.querySelector<HTMLButtonElement>('.menu-button')
-    if (trigger?.isConnected) trigger.focus()
+    trigger.current?.focus({ preventScroll: true })
   }
 
   // Fixed positioning with a measured, clamped place: a long menu must not run off a narrow screen.
   useLayoutEffect(() => {
-    if (!open || !box.current) return
-    const trigger = root.current?.querySelector<HTMLElement>('.menu-button')
-    if (!trigger) return
-    const from = trigger.getBoundingClientRect()
-    const w = box.current.offsetWidth
-    const h = box.current.offsetHeight
-    const left = Math.max(8, Math.min(align === 'right' ? from.right - w : from.left, innerWidth - w - 8))
+    const menu = box.current
+    if (!open || !menu || !trigger.current) return
+    const from = trigger.current.getBoundingClientRect()
+    const margin = 8
     const below = from.bottom + 2
-    const top = below + h > innerHeight - 8 && from.top - h - 2 > 8 ? from.top - h - 2 : below
-    setPos({ left, top })
-    box.current.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus()
+    const above = from.top - 2
+    const spaceBelow = Math.max(0, innerHeight - margin - below)
+    const spaceAbove = Math.max(0, above - margin)
+    const opensAbove = menu.offsetHeight > spaceBelow && spaceAbove > spaceBelow
+    const available = opensAbove ? spaceAbove : spaceBelow
+    menu.style.maxHeight = `min(70vh, ${available}px)`
+    const width = menu.offsetWidth
+    const left = align === 'right' ? from.right - width : from.left
+    menu.style.left = `${Math.max(margin, Math.min(left, innerWidth - width - margin))}px`
+    menu.style.top = `${opensAbove ? above - menu.offsetHeight : below}px`
+    const buttons = menu.querySelectorAll<HTMLButtonElement>('button:not([disabled])')
+    buttons[open === 'last' ? buttons.length - 1 : 0]?.focus()
   }, [open, align])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     const away = (e: Event) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
@@ -77,8 +82,16 @@ export function Menu({ label, items, title, align = 'left' }: { label: Component
   }
 
   return (
-    <div class="menu" ref={root}>
-      <button type="button" class="menu-button" aria-haspopup="menu" aria-expanded={open} title={title} onClick={() => (open ? close() : setOpen(true))}>
+    <div class="menu" ref={root} onFocusOut={(event) => {
+      if (!root.current?.contains(event.relatedTarget as Node | null)) setOpen(false)
+    }}>
+      <button ref={trigger} type="button" class="menu-button" aria-haspopup="menu" aria-expanded={!!open} tabIndex={open ? -1 : undefined} title={title}
+        onClick={() => (open ? close() : setOpen('first'))}
+        onKeyDown={(event) => {
+          if (open || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return
+          event.preventDefault()
+          setOpen(event.key === 'ArrowUp' ? 'last' : 'first')
+        }}>
         {label}
       </button>
       {open && (
@@ -86,7 +99,6 @@ export function Menu({ label, items, title, align = 'left' }: { label: Component
           ref={box}
           class={`menu-items ${items.some((item) => item.help) ? 'with-help' : ''}`}
           role="menu"
-          style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
           onKeyDown={keys}
         >
           {items.map((item) =>
@@ -98,6 +110,7 @@ export function Menu({ label, items, title, align = 'left' }: { label: Component
               <div class={item.help ? 'menu-item-with-help' : undefined} role="none" key={item.label}>
                 <button
                   type="button"
+                  tabIndex={-1}
                   role={item.checked === undefined ? 'menuitem' : item.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
                   aria-checked={item.checked}
                   class={[item.divider && 'divider', item.highlighted && 'highlighted'].filter(Boolean).join(' ')}
@@ -114,6 +127,7 @@ export function Menu({ label, items, title, align = 'left' }: { label: Component
                 {item.help && (
                   <button
                     type="button"
+                    tabIndex={-1}
                     role="menuitem"
                     class="menu-help"
                     aria-label={item.help.label}
@@ -123,7 +137,7 @@ export function Menu({ label, items, title, align = 'left' }: { label: Component
                       try {
                         await item.help?.onSelect()
                       } finally {
-                        root.current?.querySelector<HTMLButtonElement>('.menu-button')?.focus()
+                        trigger.current?.focus()
                       }
                     }}
                   >

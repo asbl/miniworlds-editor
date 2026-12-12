@@ -7,8 +7,8 @@ import type { Fs, Workspace } from './types'
 export interface ProjectStore {
   readonly kind: string
   list(): Promise<string[]>
-  /** Opens a project; creates an empty one if the name is new. */
-  open(name: string): Promise<Workspace>
+  /** Opens a project, creating an empty one when allowed. */
+  open(name: string, create?: boolean): Promise<Workspace>
   remove(name: string): Promise<void>
   exists(name: string): Promise<boolean>
 }
@@ -33,9 +33,10 @@ export class MemoryStore implements ProjectStore {
   async list() {
     return [...this.projects.keys()].sort((a, b) => a.localeCompare(b))
   }
-  async open(name: string): Promise<Workspace> {
+  async open(name: string, create = true): Promise<Workspace> {
     const key = validateProjectName(name)
     let fs = this.projects.get(key)
+    if (!fs && !create) throw new DOMException('Project not found', 'NotFoundError')
     if (!fs) this.projects.set(key, (fs = new LockedFs(new MemoryFs(), `project-memory-${this.id}-${key}`)))
     let history = this.histories.get(key)
     if (!history) this.histories.set(key, (history = new LockedFs(new MemoryFs(), `history-memory-${this.id}-${key}`)))
@@ -65,12 +66,13 @@ export class OpfsStore implements ProjectStore {
     for await (const [name, handle] of (await this.dir()).entries()) if (handle.kind === 'directory') names.push(name)
     return names.sort((a, b) => a.localeCompare(b))
   }
-  async open(name: string): Promise<Workspace> {
+  async open(name: string, create = true): Promise<Workspace> {
     const valid = validateProjectName(name)
+    const project = await OpfsFs.open(valid, 'projects', create)
     const historyHandle = await OpfsFs.open(valid, 'history').catch(() => undefined)
     return {
       kind: this.kind,
-      fs: new LockedFs(await OpfsFs.open(valid), `project-opfs-${valid}`),
+      fs: new LockedFs(project, `project-opfs-${valid}`),
       // snapshots are read-modify-written like the project files: two tabs must not overwrite each other's index
       history: historyHandle ? new LockedFs(historyHandle, `history-opfs-${valid}`) : undefined,
     }

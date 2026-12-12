@@ -88,6 +88,8 @@ export const engineDe = {
   'uml.menu.costumes': 'Aussehen …',
   'costume.title': '{name}: Aussehen',
   'costume.preview': 'Vorschau',
+  'costume.picture': 'Kostümbild',
+  'costume.replace': 'Ändern',
   'costume.none': 'Noch kein Bild',
   'costume.frames': 'Bilder der Animation',
   'costume.frame': 'Bild {n}',

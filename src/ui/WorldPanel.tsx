@@ -57,6 +57,7 @@ interface WorldPanelProps {
   mode: {
     view: ViewMode
     supported: boolean
+    switchingUnavailable: boolean
     onChange: (view: ViewMode) => void
     autoReload: boolean
     onAutoReload: (on: boolean) => void
@@ -280,16 +281,13 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
     { label: t('world.window'), checked: popup?.kind === 'window', onSelect: () => void show('window') },
     { label: t('world.tab'), checked: popup?.kind === 'tab', onSelect: () => void show('tab') },
     { label: t('guides.coords'), divider: true, toggle: true, checked: guides.coords, onSelect: () => setGuides({ ...guides, coords: !guides.coords }) },
-    ...(state.phase === 'running' ? [{ label: t('world.snapshot'), divider: true, onSelect: () => void saveSnapshot() }] : []),
-    ...(mode.view === 'miniworlds'
-      ? [{ label: t('miniworlds.autoReload'), toggle: true, checked: mode.autoReload, divider: true, onSelect: () => mode.onAutoReload(!mode.autoReload) }]
-      : []),
     ...(controller
       ? [
           { label: t('guides.direction'), toggle: true, checked: guides.direction, onSelect: () => setGuides({ ...guides, direction: !guides.direction }) },
           { label: t('guides.boxes'), toggle: true, checked: guides.boxes, onSelect: () => setGuides({ ...guides, boxes: !guides.boxes }) },
         ]
       : []),
+    ...(state.phase === 'running' ? [{ label: t('world.snapshot'), divider: true, onSelect: () => void saveSnapshot() }] : []),
   ]
 
   return (
@@ -297,19 +295,25 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
       <div class="world-mode">
         <span class="mode-label" aria-hidden="true">{t('mode.label')}</span>
         <div class="segmented mode-switch" role="group" aria-label={t('mode.label')}>
-          <button type="button" aria-pressed={mode.view === 'program'} title={t('mode.programHint')} onClick={() => mode.onChange('program')}>
+          <button type="button" aria-pressed={mode.view === 'program'} disabled={mode.switchingUnavailable} title={t('mode.programHint')} onClick={() => mode.onChange('program')}>
             {t('mode.program')}
           </button>
           <button
             type="button"
             aria-pressed={mode.view === 'miniworlds'}
-            disabled={!mode.supported}
+            disabled={!mode.supported || mode.switchingUnavailable}
             title={t(mode.supported ? 'mode.miniworldsHint' : 'mode.needsFull')}
             onClick={() => mode.onChange('miniworlds')}
           >
             {t('mode.miniworlds')}
           </button>
         </div>
+        {mode.view === 'miniworlds' && (
+          <label class="inline small world-auto-reload">
+            <input type="checkbox" checked={mode.autoReload} onChange={(e) => mode.onAutoReload(e.currentTarget.checked)} />
+            {t('miniworlds.autoReload')}
+          </label>
+        )}
       </div>
       <div class="world-head">
         <div class="world-status" role="status">
@@ -340,7 +344,7 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
             {runner.audio.isMuted ? '🔇' : '🔊'}
           </button>
         )}
-        <Menu label="⤢" title={t('world.view')} items={placeItems} align="right" />
+        <Menu label={`${t('world.view')} ▾`} items={placeItems} align="right" />
       </div>
       <div
         class={['world-stage', popup ? 'popped' : '', miniworlds ? 'editable' : ''].filter(Boolean).join(' ')}
@@ -378,7 +382,7 @@ export function WorldPanel({ runner, visible, onJump, onReport, miniworlds, task
           <span class="world-paused-text" title={t('miniworlds.pausedWhy')}>
             <strong>{t('miniworlds.pausedTitle')}</strong> {t('miniworlds.pausedText', { run: t('miniworlds.run') })}
           </span>
-          <button type="button" onClick={() => mode.onChange('program')}>
+          <button type="button" disabled={mode.switchingUnavailable} onClick={() => mode.onChange('program')}>
             {t('miniworlds.pausedProgram')}
           </button>
           <button

@@ -74,6 +74,13 @@ with sync_playwright() as p:
     # --- first start: starter project with class files, German UI
     check("german UI by default", "Dateien" in page.inner_text(".sidebar-tabs"))
     check("starter project name", "Mein Projekt" in page.inner_text(".topbar"))
+    page.get_by_role("button", name="Projekt:").click()
+    project_menu = page.get_by_role("menu")
+    labels = [label.strip() for label in project_menu.get_by_role("menuitem").all_inner_texts()]
+    check("new, open and import lead the project menu", labels[:3] == ["Neues Projekt …", "Projekt öffnen …", "Projekt importieren …"], labels)
+    check("sharing and downloads are grouped before project management", labels[3:7] == ["Teilen als Link …", "ZIP herunterladen", "Umbenennen …", "Duplizieren"], labels)
+    check("project tools have their own heading", project_menu.locator(".menu-heading").text_content() == "Projektwerkzeuge")
+    page.keyboard.press("Escape")
     selected = lambda: page.locator(".sidebar-tabs [role=tab][aria-selected=true]").inner_text()
     check("the class diagram is the first sidebar tab", selected() == "Klassen" and page.locator(".uml-panel").count() == 1, selected())
     page.get_by_role("button", name="Einstellungen").click()
@@ -102,7 +109,7 @@ with sync_playwright() as p:
     check("storage reported (and that it is only this device)", "nur auf diesem gerät" in page.inner_text(".status").lower())
 
     # --- new class via dialog: file + import in main.py
-    menu(page, "+", "Neue Klasse")
+    menu(page, "Hinzufügen", "Neue Klasse")
     dialog = page.locator("dialog[open]")
     dialog.get_by_label("Klassenname").fill("class")
     dialog.get_by_role("button", name="Anlegen").click()
@@ -117,7 +124,7 @@ with sync_playwright() as p:
 
     # --- the Python settings dialog still opens: it is rendered only while open, so the hook that opens it
     # must react to that and not just to the first mount (an unopened <dialog> is display: none)
-    menu(page, "Projekt:", "Python …")
+    menu(page, "Projekt:", "Python-Einstellungen …")
     python_dialog = page.locator("dialog.python-settings")
     check("python settings dialog opens", eventually(lambda: python_dialog.count() == 1 and python_dialog.is_visible()))
     check("python settings dialog is modal", python_dialog.evaluate("d => d.matches(':modal')"))
@@ -142,11 +149,23 @@ with sync_playwright() as p:
 
     # --- rename + delete (with import cleanup)
     actions = page.get_by_role("button", name="Aktionen für classes/Krabbe.py", exact=True)
-    actions.click()
+    actions.focus()
+    page.keyboard.press("ArrowDown")
+    start_action = page.get_by_role("menuitem", name="Als Startdatei festlegen", exact=True)
+    check("the start-file action is keyboard reachable", start_action.evaluate("e => e === document.activeElement"))
+    page.keyboard.press("ArrowDown")
     page.keyboard.press("ArrowDown")
     check("file actions support arrow keys", page.get_by_role("menuitem", name="Löschen", exact=True).evaluate("e => e === document.activeElement"))
     page.keyboard.press("Escape")
     check("closing the menu returns keyboard focus", actions.evaluate("e => e === document.activeElement"))
+    actions.click()
+    start_action.click()
+    check("a nested Python file can be marked as the start file", eventually(lambda: page.locator(".tree .row", has_text="Krabbe.py").locator(".start-file-badge").is_visible()))
+    page.locator(".tree .row-main", has_text="project.toml").click()
+    check("the start file is written to the project manifest", editor_has(page, 'entry = "classes/Krabbe.py"'))
+    page.get_by_role("button", name="Aktionen für main.py", exact=True).click()
+    start_action.click()
+    check("changing the start file refreshes the open manifest", editor_has(page, 'entry = "main.py"'))
     actions.click()
     page.get_by_role("menuitem", name="Umbenennen", exact=True).click()
     d = page.locator("dialog[open]")
@@ -163,6 +182,26 @@ with sync_playwright() as p:
     page.locator(".tab-name", has_text="main.py").click()
     check("dangling import removed", eventually(lambda: "classes.Wurm" not in page.inner_text(".cm-content") and "welt" in page.inner_text(".cm-content")))
 
+    page.locator(".sidebar input[type=file]").set_input_files({
+        "name": "start.py", "mimeType": "text/x-python", "buffer": b"print('alternative')",
+    })
+    page.get_by_role("button", name="Aktionen für start.py", exact=True).click()
+    start_action.click()
+    check("the alternate start file is selected", eventually(lambda: page.locator(".tree .row", has_text="start.py").locator(".start-file-badge").is_visible()))
+    menu(page, "Hinzufügen", "Neue Klasse")
+    dialog = page.locator("dialog[open]")
+    check("new class offers an import in the start file", dialog.get_by_label("Import in start.py eintragen").is_checked())
+    dialog.get_by_label("Klassenname").fill("TestFigur")
+    dialog.get_by_role("button", name="Anlegen").click()
+    page.locator(".tree .row-main", has_text="start.py").click()
+    check("the class import is written into the start file", editor_has(page, "from classes.TestFigur import TestFigur"))
+    page.get_by_role("button", name="Aktionen für start.py", exact=True).click()
+    page.get_by_role("menuitem", name="Umbenennen", exact=True).click()
+    dialog = page.locator("dialog[open]")
+    dialog.get_by_label("Dateiname").fill("spiel.py")
+    dialog.get_by_role("button", name="OK").click()
+    check("the start file marker follows a rename even with main.py present", eventually(lambda: page.locator(".tree .row", has_text="spiel.py").locator(".start-file-badge").is_visible()))
+
     # --- upload an image, preview
     page.locator("input[type=file]").first.set_input_files(
         {"name": "krabbe.png", "mimeType": "image/png",
@@ -178,7 +217,7 @@ with sync_playwright() as p:
     names = zipfile.ZipFile(path).namelist()
     check("zip has files", {"main.py", "project.toml", "images/krabbe.png"} <= set(names), names)
     with page.expect_file_chooser() as chooser:
-        menu(page, "Projekt", "Importieren")
+        menu(page, "Projekt", "Projekt importieren …")
         page.get_by_role("button", name="ZIP-Datei auswählen").click()
     chooser.value.set_files({"name": "Gast.zip", "mimeType": "application/zip", "buffer": open(path, "rb").read()})
     page.wait_for_selector("dialog[open]")
@@ -196,11 +235,35 @@ with sync_playwright() as p:
     page.wait_for_selector("dialog[open]", state="detached")
     page.wait_for_selector(".badge")
     check("legacy badge", "Einzeldatei" in page.inner_text(".sidebar"))
-    check("legacy has only main.py", sidebar_files(page) == ["main.py"], sidebar_files(page))
-    check("new class disabled for legacy", page.locator(".menu-button", has_text="+").count() == 1)
-    page.locator(".menu-button", has_text="Projekt").first.click()
-    page.get_by_role("menuitemradio", name="Mein Projekt").click()
+    legacy_files = set(sidebar_files(page))
+    check("legacy has only main.py apart from optional miniworlds metadata", legacy_files - {"miniworlds.json"} == {"main.py"}, legacy_files)
+    page.get_by_role("button", name="Hinzufügen").click()
+    check("new class disabled for legacy", page.get_by_role("menuitem", name="Neue Klasse …").is_disabled())
+    page.keyboard.press("Escape")
+    menu(page, "Projekt", "Projekt öffnen")
+    chooser = page.get_by_role("dialog", name="Projekt öffnen")
+    check("current project is selected in the chooser", chooser.get_by_role("radio", name="Alt", exact=True).is_checked())
+    chooser.get_by_role("radio", name="Mein Projekt", exact=True).check()
+    chooser.get_by_role("button", name="Projekt öffnen", exact=True).click()
     check("switched back", eventually(lambda: "Mein Projekt" in page.inner_text(".topbar") and "classes" in sidebar_files(page)))
+    menu(page, "Projekt", "Projekt öffnen")
+    chooser.get_by_role("radio", name="Alt", exact=True).check()
+    other_tab = page.context.new_page()
+    other_tab.goto(URL)
+    other_tab.evaluate("""async () => {
+        const root = await navigator.storage.getDirectory()
+        await (await root.getDirectoryHandle('projects')).removeEntry('Alt', { recursive: true })
+    }""")
+    other_tab.close()
+    chooser.get_by_role("button", name="Projekt öffnen", exact=True).click()
+    check("the picker reports a project removed in another tab", eventually(lambda: "nicht mehr verfügbar" in page.locator("dialog[open]").inner_text(), 5000))
+    page.locator("dialog[open]").get_by_role("button", name="OK").click()
+    check("opening a missing project keeps the current one", "Mein Projekt" in page.inner_text(".topbar"))
+    check("opening a missing project does not recreate it", page.evaluate("""async () => {
+        const root = await navigator.storage.getDirectory()
+        const projects = await root.getDirectoryHandle('projects')
+        return !(await Array.fromAsync(projects.keys())).includes('Alt')
+    }"""))
 
     # --- language switch
     page.get_by_role("button", name="Einstellungen", exact=True).click()

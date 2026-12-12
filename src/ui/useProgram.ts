@@ -67,6 +67,7 @@ interface Args {
 export function useProgram({ runner, catalog, fs, session, host, settings, settingsLoaded, mode, refresh, setEntry, freshSettings, onWorked, restorePoint }: Args) {
   const state = useRunnerState(runner)
   const [launching, setLaunching] = useState(false)
+  const pendingLaunch = useRef<AbortController | null>(null)
   const config = useRef<RuntimeConfig>({ miniworlds: null, packages: [] })
   const configKey = JSON.stringify([settings.miniworlds, settings.packages])
 
@@ -120,13 +121,18 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
     [fs, session, refresh],
   )
 
-  const run = useCallback(async (): Promise<RunOutcome> => {
-    if (!session || launching) return { status: 'notstarted' }
+  const run = useCallback(async (runMode = mode, beforeRun?: () => Promise<unknown>): Promise<RunOutcome> => {
+    if (!session || pendingLaunch.current) return { status: 'notstarted' }
+    const launch = new AbortController()
+    pendingLaunch.current = launch
     setLaunching(true)
     try {
+      await beforeRun?.()
+      launch.signal.throwIfAborted()
       try {
         await session.saveAll()
       } catch {
+        launch.signal.throwIfAborted()
         // explain, but do not wait for the click: an embedding page needs the outcome now, not after a dialog
         void infoDialog(t('dialog.error'), t('save.failedRun'))
         return { status: 'notstarted', error: t('save.failedRun') }
@@ -135,8 +141,10 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
       // the stored settings decide what runs; read them now, never start with stale or default values
       const fresh = await (freshSettings ? freshSettings() : Promise.resolve(settings))
       const entries = (await fs.list()).filter((e) => e.kind === 'file')
+      launch.signal.throwIfAborted()
       const paths = entries.map((file) => file.path)
       const entry = await pickEntry(fs, paths, fresh.entry, 'run.run')
+      launch.signal.throwIfAborted()
       if (!entry) {
         if (!paths.some((path) => path.endsWith('.py'))) {
           void infoDialog(t('dialog.error'), t('run.noEntry', { entry: ENTRY_DEFAULT }))
@@ -146,12 +154,17 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
       }
       if (entry !== fresh.entry) await setEntry?.(entry)
       const files: Record<string, Uint8Array> = {}
-      for (const e of entries) files[e.path] = await fs.readBytes(e.path)
+      for (const e of entries) {
+        launch.signal.throwIfAborted()
+        files[e.path] = await fs.readBytes(e.path)
+      }
       // what is about to run (not what is in the editor when it ends: that may have been edited meanwhile)
       const sent = Object.fromEntries(Object.entries(files).filter(([path]) => isProgramText(path)).map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
       await catalogReady(catalog)
-      config.current = await runtimeConfig(fresh, catalog, fs)
-      const running = runner.run(files, entry, config.current, { scenario: mode === 'miniworlds' })
+      const nextConfig = await runtimeConfig(fresh, catalog, fs)
+      launch.signal.throwIfAborted()
+      config.current = nextConfig
+      const running = runner.run(files, entry, nextConfig, { scenario: runMode === 'miniworlds', signal: launch.signal })
       runner.canvas.focus()
       const result = await running
       await applyChanges(result)
@@ -166,25 +179,36 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
       onWorked?.(sent)
       return result.stopped ? { status: 'stopped' } : { status: 'ok' }
     } catch (error) {
-      if (error instanceof Error && error.message === t('run.cancelled')) return { status: 'stopped' }
+      if (launch.signal.aborted || (error instanceof Error && error.message === t('run.cancelled'))) return { status: 'stopped' }
       const reason = t('run.offline', { version: config.current.miniworlds ?? 'latest' })
       void infoDialog(t('dialog.error'), reason)
       return { status: 'notstarted', error: reason }
     } finally {
-      setLaunching(false)
+      if (pendingLaunch.current === launch) {
+        pendingLaunch.current = null
+        setLaunching(false)
+      }
     }
-  }, [session, launching, fs, catalog, settings, freshSettings, runner, host, mode, applyChanges, jumpTo, setEntry, onWorked, restorePoint])
+  }, [session, fs, catalog, settings, freshSettings, runner, host, mode, applyChanges, jumpTo, setEntry, onWorked, restorePoint])
 
   const stop = useCallback(async () => {
+    if (pendingLaunch.current) {
+      pendingLaunch.current.abort()
+      pendingLaunch.current = null
+      setLaunching(false)
+    }
     const changes = await runner.stop()
     await applyChanges({ ...changes, error: null, stopped: true })
   }, [runner, applyChanges])
 
   // "launching" only covers the time until the program is actually running; a running program can be restarted.
   useEffect(() => {
-    if (state.phase === 'running') setLaunching(false)
+    if (state.phase === 'running') {
+      pendingLaunch.current = null
+      setLaunching(false)
+    }
   }, [state.phase])
 
   const busy = launching || state.phase === 'running' || state.phase === 'stopping'
-  return { run, stop, jumpTo, busy, state }
+  return { run, stop, jumpTo, busy, launching, state }
 }

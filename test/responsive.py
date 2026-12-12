@@ -45,6 +45,27 @@ with sync_playwright() as p:
     check("the x is not a control of its own", page.locator(".tab-close[aria-hidden=true]").count() >= 1 and page.locator(".tab button").count() == page.locator(".tab").count())
     page.close()
 
+    # ---- short touch window: the menu must fit even when neither side has room for all actions ----
+    page = browser.new_page(viewport={"width": 390, "height": 210}, has_touch=True, locale="de-DE")
+    page.add_init_script(FILES_FIRST)
+    page.goto(URL)
+    trigger = page.get_by_role("button", name="Projekt:")
+    trigger.evaluate("button => { button.style.position = 'relative'; button.style.top = '60px' }")
+    trigger.focus()
+    page.keyboard.press("ArrowDown")
+    menu = page.get_by_role("menu")
+    first = menu.get_by_role("menuitem", name="Neues Projekt …", exact=True)
+    check("short window: ArrowDown opens and focuses the first action", first.evaluate("el => el === document.activeElement"))
+    bounds = menu.bounding_box()
+    check("short window: the menu fits in the viewport", bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 210, str(bounds))
+    page.keyboard.press("End")
+    last = menu.get_by_role("menuitem", name="Erste Schritte …", exact=True)
+    last_bounds = last.bounding_box()
+    check("short window: End scrolls the last action into view", last.evaluate("el => el === document.activeElement") and last_bounds["y"] + last_bounds["height"] <= 210)
+    page.keyboard.press("Tab")
+    check("short window: Tab closes the menu and moves on", menu.count() == 0 and page.locator(".settings-button").evaluate("el => el === document.activeElement"))
+    page.close()
+
     # ---- narrow: phone ----
     page = browser.new_page(viewport={"width": 390, "height": 800})
     errors = []

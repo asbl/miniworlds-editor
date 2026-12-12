@@ -92,7 +92,6 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   }, [preferences.appearance, preferences.codeTheme])
   const [gitDialog, setGitDialog] = useState<'project' | 'clone' | null>(null)
   const [revision, setRevision] = useState(0)
-  const [projects, setProjects] = useState<string[]>([])
   const [name, setName] = useState<string | null>(null)
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const flush = useRef<(() => Promise<void>) | null>(null)
@@ -209,7 +208,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       message: t('save.failedReload'),
       info: true,
       extra: project ? [{
-        label: t('project.exportZip'),
+        label: t('backup.button'),
         close: true,
         onClick: () => void emergencyBackup(project, pendingTexts.current?.() ?? {}),
       }] : undefined,
@@ -231,12 +230,11 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     return catalog.data?.latest ?? null
   }
 
-  async function show(next: string) {
+  async function show(next: string, create = true) {
     await flush.current?.()
     await backendConnection?.sync()
+    const local = await store.open(next, create)
     await endSession()
-    const list = await store.list()
-    const local = await store.open(next)
     let connection = backend ? await backend.open(next, local) : null
     if (connection?.client.token && !connection.dirty) {
       try { connection = await backend!.resume(next) } catch { /* local draft remains available; saving rechecks authorization and revision */ }
@@ -244,7 +242,6 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     const ws = connection?.workspace ?? local
     setBackendConnection(connection)
     rememberProject(next)
-    setProjects(list.includes(next) ? list : await store.list())
     plainWorkspace.current = ws
     nameRef.current = next
     setWorkspace(ws)
@@ -305,7 +302,6 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     }
     await flush.current?.() // what was typed on the plain project meanwhile goes to disk before the shared project takes over
     await collabRef.current?.leave()
-    const projects = how.adopt ? await store.list() : null
     if (how.adopt) {
       plainWorkspace.current = ws
       nameRef.current = project
@@ -314,7 +310,6 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     collabRef.current = session
     rememberRoom(project, serializeInvite(invite))
     // project, workspace and session change together: a view that is still open on the old project must not outlive it
-    if (projects) setProjects(projects)
     setCollab(session)
     setCollabNote(null)
     setWorkspace({ ...ws, fs })
@@ -408,7 +403,6 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     firstProject.current = null
     if (!unused || unused === keep) return
     await store.remove(unused).catch(() => {})
-    setProjects(await store.list())
   }
 
   /** A link that opens a task (`?template=`, `?zip=`): the project is made once, the same link later opens it again. */
@@ -540,7 +534,6 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     codeStarter.current = null
     if (!unused) return
     await store.remove(unused).catch(() => {})
-    setProjects(await store.list())
   }
 
   /** A new project from an import or a template: show it, and let it replace the untouched project of a first visit. */
@@ -607,11 +600,37 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   const projectItems = [
     ...(backend ? [{ label: t('project.openWithCode'), highlighted: true, onSelect: () => setBackendDialog('claim') }] : []),
     { label: t('project.new'), onSelect: guarded(async () => { await flush.current?.(); const n = await promptNewProject(store, catalog.data?.latest ?? null); if (n) await show(n) }) },
+    { label: t('project.open'), onSelect: guarded(async () => {
+      const options = (await store.list()).map((project) => ({ value: project, label: project }))
+      const choice = await openDialog({
+        title: t('project.open.title'),
+        fields: [{ kind: 'radio', key: 'project', label: t('project.open.label'), initial: current, options }],
+        submit: 'project.open.title',
+      })
+      if (typeof choice?.project === 'string' && choice.project !== current && options.some(({ value }) => value === choice.project)) {
+        try {
+          await show(choice.project, false)
+        } catch (error) {
+          if (!(error instanceof DOMException) || error.name !== 'NotFoundError') throw error
+          await infoDialog(t('project.open.title'), t('project.open.missing', { name: choice.project }))
+        }
+      }
+    }) },
+    { label: t('project.importHelp'), onSelect: () => setOverlay('import') },
+    { label: t('project.share'), divider: true, onSelect: guarded(async () => { await flush.current?.(); setSharing(await collectShareContext(await store.open(current), current, browserKeyValue())) }) },
+    ...(backend ? [{ label: t('project.offer'), onSelect: guarded(async () => {
+      await flush.current?.()
+      const popup = openOfferPopup(backend.base)
+      if (!popup) { await infoDialog(t('dialog.error'), t('project.offerPopupBlocked')); return }
+      const ws = await store.open(current)
+      respondToOfferPopup(popup, backend.base, () => collectOfferPayload(ws, current))
+    }) }] : []),
+    { label: t('backup.button'), onSelect: guarded(backup) },
     // a project the backend holds is named and removed there; repeating it here would only fail
     ...(backendConnection ? [] : [
-      { label: t('project.rename'), onSelect: guarded(async () => { await flush.current?.(); const n = await promptRenameProject(store, current); if (n) await show(n) }) },
+      { label: t('project.rename'), divider: true, onSelect: guarded(async () => { await flush.current?.(); const n = await promptRenameProject(store, current); if (n) await show(n) }) },
     ]),
-    { label: t('project.duplicate'), onSelect: guarded(async () => { await flush.current?.(); await show(await duplicateProject(store, current)) }) },
+    { label: t('project.duplicate'), divider: !!backendConnection, onSelect: guarded(async () => { await flush.current?.(); await show(await duplicateProject(store, current)) }) },
     ...(backendConnection ? [] : [{
       label: t('project.delete'),
       onSelect: guarded(async () => {
@@ -625,16 +644,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
         }
       }),
     }]),
-    { label: t('project.share'), divider: true, onSelect: guarded(async () => { await flush.current?.(); setSharing(await collectShareContext(await store.open(current), current, browserKeyValue())) }) },
-    ...(backend ? [{ label: t('project.offer'), onSelect: guarded(async () => {
-      await flush.current?.()
-      const popup = openOfferPopup(backend.base)
-      if (!popup) { await infoDialog(t('dialog.error'), t('project.offerPopupBlocked')); return }
-      const ws = await store.open(current)
-      respondToOfferPopup(popup, backend.base, () => collectOfferPayload(ws, current))
-    }) }] : []),
-    { label: t('project.exportZip'), onSelect: guarded(async () => { await flush.current?.(); await exportProjectZip(store, current) }) },
-    { label: t('project.importHelp'), onSelect: () => setOverlay('import') },
+    { label: t('project.tools'), heading: true, onSelect: () => {} },
     { label: t('project.check'), onSelect: guarded(async () => {
       if (!workspace) return
       await flush.current?.()
@@ -650,9 +660,8 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       await flush.current?.()
       if (await promptConvertToClasses(workspace, current)) setRevision((v) => v + 1)
     }) }] : []),
-    { label: t('python.menu'), onSelect: () => setPythonSettingsOpen(true) },
+    { label: t('python.menu'), divider: true, onSelect: () => setPythonSettingsOpen(true) },
     { label: t('welcome.reopen'), onSelect: () => setOverlay('welcome') },
-    ...projects.map((p, i) => ({ label: p, checked: p === name, divider: i === 0, onSelect: guarded(() => show(p)) })),
   ]
 
   async function cloneRepository(connection: Connection, credentials: Credentials, options: GitOperationOptions) {

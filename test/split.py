@@ -104,7 +104,7 @@ with sync_playwright() as p:
 
     def guide():
         page.locator(".topbar .menu-button").filter(has_text="Projekt:").click()
-        page.get_by_role("menuitem", name="Importieren …", exact=True).click()
+        page.get_by_role("menuitem", name="Projekt importieren …", exact=True).click()
         return page.locator("dialog[open] input[type=checkbox]")
 
     def choose_python(name, program):

@@ -9,7 +9,7 @@ import type { LanguageService } from '../language/service'
 import { useClassModel } from '../uml/useModel'
 import { collectObjects, engineObjectKind, objectAtLine, parseObjects, type ModelObject, type ObjectKindOf } from '../uml/objects'
 import { sensorTargets } from '../blocks/insert'
-import { detectKind } from '../project/manifest'
+import { detectKind, MANIFEST_FILE } from '../project/manifest'
 import type { Catalog } from '../packages/catalog'
 import { useNarrow } from './useNarrow'
 import { loadPreferences } from './preferences'
@@ -26,7 +26,7 @@ import { WorldPanel } from './WorldPanel'
 import { useMiniworlds, useMiniworldsMeta } from '../miniworlds/useMiniworlds'
 import { useTaskChecks } from '../tasks/useTaskChecks'
 import { useAutoReload } from './useAutoReload'
-import { useAutoReloadSetting, useMode } from './useMode'
+import { useAutoReloadSetting, useMode, type ViewMode } from './useMode'
 import { ClassPanel, useClassPanelView } from './project/ClassPanel'
 import { EditorPane } from './project/EditorPane'
 import { ProjectToolbar } from './project/ProjectToolbar'
@@ -52,6 +52,8 @@ import { classAtLine, type ModelClass } from '../uml/model'
 import { matchesHandler } from '../events/events'
 import { askEvent } from '../events/reactDialog'
 import { infoDialog } from './dialogs'
+import { reportError } from './project/reportError'
+import { automaticStartFile } from './pickEntry'
 
 interface Props {
   pythonSettingsOpen?: boolean
@@ -141,7 +143,11 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   }, [entries, kind, startTab])
 
   const historyApi = useHistory(workspace, fs, session, collab ? COLLAB_HISTORY_MS : undefined)
-  const { settings, loaded: settingsLoaded, load: loadSettingsNow, update: updateSettings } = useSettings(fs, kind, projectName, session)
+  const { settings, loaded: settingsLoaded, load: loadSettingsNow, update: updateSettings } = useSettings(
+    fs, kind, projectName, session, entries, state.dirty.has(MANIFEST_FILE),
+  )
+  const startFile = settingsLoaded ? automaticStartFile(entries.filter((entry) => entry.kind === 'file').map((entry) => entry.path), settings.entry) : null
+  const canSetStartFile = settingsLoaded && !workspace.readOnly && !collab?.readOnly && !collabInfo?.locked
   const { data: versions, status: catalogStatus } = useCatalog(catalog)
   const [mode, setMode] = useMode(projectName)
   const [autoReload, setAutoReload] = useAutoReloadSetting()
@@ -250,14 +256,15 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
     fileSignal: entries,
   })
 
-  const files = useFileOps({ fs, session, entries, kind, refresh, metaApi, historyApi })
+  const files = useFileOps({ fs, session, entries, kind, refresh, metaApi, historyApi, loadSettings: loadSettingsNow, updateSettings })
   const history = useHistoryActions(fs, session, historyApi, refresh, !!collab && !collab.readOnly)
   restoreWorkedRef.current = (snapshot) => void history.restoreWorked(snapshot)
   const renameClassDialog = useRenameClass({ fs, session, kind, runner, classModel, metaApi, historyApi, refresh, onRenamed: classView.setPicked })
   const copyReport = useReport({ fs, session, runner, lang, settings, entries, apiIndex })
 
-  async function switchView(next: 'program' | 'miniworlds') {
-    if (next === mode) return
+  const switchingUnavailable = program.launching || program.state.phase === 'stopping'
+  async function switchView(next: ViewMode) {
+    if (next === mode || switchingUnavailable) return
     if (program.busy) await program.stop()
     setMode(next)
   }
@@ -320,10 +327,19 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   }
 
   /** Run from the user's own action: on a narrow screen show what happens (the world and the console). */
-  async function runProgram(): Promise<RunOutcome> {
+  function runProgram(runMode: ViewMode = view): Promise<RunOutcome> {
     if (narrow) setPane('world')
-    await historyApi.record('run') // the state that is about to run: what "it worked a minute ago" refers to
-    return program.run()
+    return program.run(runMode, () => historyApi.record('run'))
+  }
+
+  const canStartExperiment = !embedded && miniworldsSupported && view === 'program' && !!session && !switchingUnavailable
+  async function startExperiment() {
+    try {
+      await switchView('miniworlds')
+      await runProgram('miniworlds')
+    } catch (error) {
+      await reportError(error)
+    }
   }
 
   // an embedded page may start a run long after this render, so the ref keeps the newest closure
@@ -419,6 +435,8 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
           entries={entries}
           session={session}
           active={state.active}
+          startFile={startFile}
+          onSetStartFile={canSetStartFile ? (path) => void updateSettings({ entry: path }).catch(reportError) : undefined}
           dirty={state.dirty}
           historyApi={historyApi}
           searchSignal={searchSignal}
@@ -466,7 +484,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
               onRenameClass={(info) => void renameClassDialog(info)}
               onReact={(info) => void reactTo(info)}
               onInsert={(code) => host.current?.insertText(code)}
-              onStartWorld={!embedded && miniworldsSupported && view === 'program' ? () => void switchView('miniworlds') : undefined}
+              onStartWorld={canStartExperiment ? () => void startExperiment() : undefined}
               experimenting={view === 'miniworlds'}
             />
           }
@@ -496,10 +514,10 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
           visible={!narrow || pane === 'world'}
           runner={runner}
           trace={trace}
-          mode={{ view, supported: miniworldsSupported, onChange: (v) => void switchView(v), autoReload, onAutoReload: setAutoReload }}
+          mode={{ view, supported: miniworldsSupported, switchingUnavailable, onChange: (v) => void switchView(v), autoReload, onAutoReload: setAutoReload }}
           remote={collab ? { ...remoteConsoles, onSeen: (id) => collab.markRunSeen(id), onClear: (id) => collab.clearRun(id) } : undefined}
           onReport={() => void copyReport()}
-          onTryExperiment={!embedded && miniworldsSupported && view === 'program' ? () => void switchView('miniworlds') : undefined}
+          onTryExperiment={canStartExperiment ? () => void startExperiment() : undefined}
           inspectorInSidebar={tab === 'classes' && (!narrow || pane === 'files')}
           onJump={(loc) => {
             setPane('editor') // a link in the console: show the line it points to

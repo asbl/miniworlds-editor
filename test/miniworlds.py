@@ -15,7 +15,7 @@ failures = []
 
 
 def more(page, item=None):
-    """The "Mehr" menu under the world: return its text, or click `item`."""
+    """The "Aufstellung" menu under the world: return its text, or click `item`."""
     page.locator(".gf .menu-button").click()
     items = page.locator(".menu-items")
     if item is None:
@@ -70,8 +70,8 @@ def menu_click(page, text):
 
 
 def world_code(page):
-    """Open "Welt speichern" and return the generated code (dialog stays open until closed)."""
-    more(page, "Welt speichern")
+    """Open "Python-Code der Welt anzeigen" and return the generated code (dialog stays open until closed)."""
+    more(page, "Python-Code der Welt anzeigen")
     page.wait_for_selector("dialog[open] .export-code")
     return page.inner_text("dialog[open] .export-code")
 
@@ -112,7 +112,7 @@ with sync_playwright() as p:
     strip = page.locator(".world-strip")
     check("the class column shows the world's state", strip.count() == 1 and "Schritt 0" in strip.inner_text(), strip.inner_text() if strip.count() else "none")
     check("the class column states the start setup", "Startaufstellung" in strip.inner_text(), strip.inner_text())
-    check("the world can be saved from the class column", strip.get_by_role("button", name="Welt speichern …").is_enabled())
+    check("the world code can be opened from the class column", strip.get_by_role("button", name="Python-Code der Welt anzeigen …").is_enabled())
     check("only the project's actor class carries a plus", page.locator(".uml-box.actor:not(.lib) .uml-place").count() == 1, page.locator(".uml-place").count())
     page.locator(".uml-box.actor:not(.lib) .uml-place").click()
     check("the plus arms the class for placing", eventually(lambda: page.locator(".mw-armed").count() == 1, 5000))
@@ -218,7 +218,7 @@ with sync_playwright() as p:
     page.locator(".tree .row-main", has_text="main.py").click()
     page.click(".cm-content")
     page.keyboard.press("Control+End")
-    more(page, "Welt speichern")
+    more(page, "Python-Code der Welt anzeigen")
     page.wait_for_selector("dialog[open] .export-code")
     page.locator("dialog[open]").get_by_role("button", name="In Editor einfügen").click()
     page.wait_for_selector("dialog[open]", state="detached")

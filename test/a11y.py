@@ -36,7 +36,7 @@ with sync_playwright() as p:
         found = violations(page)
         check(f"{label}: no violations with a menu open", found == [], json.dumps(found))
         page.keyboard.press("Escape")
-        for item in ("Python …", "Importieren …"):
+        for item in ("Projekt öffnen …", "Python-Einstellungen …", "Projekt importieren …"):
             page.get_by_role("button", name="Projekt:").click()
             page.get_by_role("menuitem", name=item, exact=True).click()
             page.wait_for_selector("dialog[open]")
@@ -74,7 +74,7 @@ with sync_playwright() as p:
         page.keyboard.press("Escape")
         page.locator(".gf .menu-button").click()
         found = violations(page)
-        check(f"{scheme}: no violations with the More menu open", found == [], json.dumps(found))
+        check(f"{scheme}: no violations with the setup menu open", found == [], json.dumps(found))
         page.keyboard.press("Escape")
         page.locator(".segmented button", has_text="Programm").click()
         # a program that asks for input, plays sound and fails: console field, mute button, hint

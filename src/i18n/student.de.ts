@@ -21,7 +21,7 @@ export const studentDe = {
   'explain.key': 'Der Schlüssel {key} kommt im Wörterbuch (dict) nicht vor. Tippfehler? Prüfe vorher mit „if schluessel in woerterbuch:“.',
   'explain.int': 'Aus {value} lässt sich keine Zahl machen. Enthält der Text Buchstaben, Leerzeichen oder ein Komma statt Punkt?',
   'explain.module.classes': 'Die Datei zu „{name}“ gibt es nicht. Eigene Klassen liegen in classes/Name.py und werden mit „from classes.Name import Name“ geholt. Stimmt der Dateiname?',
-  'explain.module': 'Das Modul „{name}“ gibt es nicht. Tippfehler? Zusätzliche Pakete installierst du unter „Projekt → Python … → Pakete“.',
+  'explain.module': 'Das Modul „{name}“ gibt es nicht. Tippfehler? Zusätzliche Pakete installierst du unter „Projekt → Python-Einstellungen … → Pakete“.',
   'explain.circular': 'Zwei Dateien importieren sich gegenseitig, das geht im Kreis. Importiere in der Methode, die die Klasse braucht (statt oben in der Datei), oder lagere Gemeinsames aus.',
   'explain.import': 'In „{module}“ gibt es „{name}“ nicht. Tippfehler? Heißt die Klasse in der Datei anders?',
   'explain.file': 'Die Datei „{file}“ gibt es nicht. Groß- und Kleinschreibung zählt; Bilder liegen meist im Ordner images/. Schau im Dateibaum nach.',
