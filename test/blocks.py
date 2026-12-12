@@ -184,7 +184,7 @@ with sync_playwright() as p:
     button.focus()
     page.keyboard.press("Enter")
     expect(page.get_by_role("menuitem", name="Vorwärts bewegen", exact=True)).to_be_focused()
-    page.keyboard.press("Tab")
+    page.keyboard.press("ArrowDown")
     help_item = page.get_by_role("menuitem", name="Erklärung zu „Vorwärts bewegen“", exact=True)
     expect(help_item).to_be_focused()
     page.keyboard.press("Enter")

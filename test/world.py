@@ -59,7 +59,7 @@ with sync_playwright() as p:
         return (rgb[0] + rgb[1] + rgb[2]) / 3
     }""")
     check("dark scheme: the line-number gutter is dark", luminance < 100, str(luminance))
-    check("the world header carries the status and the display menu", page.locator(".world-head .world-status").count() == 1 and page.locator(".world-head .menu-button").count() == 1)
+    check("the world header carries the status and the labelled display menu", page.locator(".world-head .world-status").count() == 1 and page.get_by_role("button", name="Ansicht ▾", exact=True).is_visible())
     check("no start-setup block, no tempo block in program view", page.locator(".gf").count() == 0)
 
     check("python boots", wait_ready(page))

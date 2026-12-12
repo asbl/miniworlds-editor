@@ -8,7 +8,7 @@ const VIEW = 320
 const EXPORT = 64
 
 /** PNG bytes of the grid, scaled up by a whole factor (crisp squares, not smoothed). */
-export function gridToPng(grid: PixelGrid): Promise<Uint8Array> {
+export async function gridToPng(grid: PixelGrid): Promise<Uint8Array> {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = EXPORT
   const g = canvas.getContext('2d') as CanvasRenderingContext2D
@@ -18,7 +18,10 @@ export function gridToPng(grid: PixelGrid): Promise<Uint8Array> {
     g.fillStyle = color
     g.fillRect((i % grid.size) * cell, Math.floor(i / grid.size) * cell, cell, cell)
   })
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? void blob.arrayBuffer().then((b) => resolve(new Uint8Array(b))) : reject(new Error('toBlob failed'))), 'image/png'))
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => result ? resolve(result) : reject(new Error('toBlob failed')), 'image/png')
+  })
+  return new Uint8Array(await blob.arrayBuffer())
 }
 
 /** Reads an existing PNG into an editable grid: nearest palette colour, transparent pixels stay empty. */
@@ -59,7 +62,7 @@ export async function gridFromPng(png: Uint8Array, size = 16): Promise<PixelGrid
 }
 
 /** A small drawing tool for actor pictures: 16×16 or 32×32 squares, 16 colours, pencil, eraser, bucket, undo. */
-export function PixelEditor({ onSave, onClose, initial, titleKey = 'draw.title' }: { onSave: (png: Uint8Array) => void; onClose: () => void; initial?: PixelGrid; titleKey?: 'draw.title' | 'draw.editTitle' }) {
+export function PixelEditor({ onSave, onClose, initial, titleKey = 'draw.title' }: { onSave: (png: Uint8Array) => Promise<void>; onClose: () => void; initial?: PixelGrid; titleKey?: 'draw.title' | 'draw.editTitle' }) {
   useLang()
   const ref = useModalDialog()
   const view = useRef<HTMLCanvasElement>(null)
@@ -69,6 +72,22 @@ export function PixelEditor({ onSave, onClose, initial, titleKey = 'draw.title' 
   const [color, setColor] = useState(PALETTE[4] as string)
   const [, redraw] = useState(0)
   const last = useRef<[number, number] | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+
+  async function save() {
+    if (saving || grid.isBlank()) return
+    last.current = null
+    setSaving(true)
+    setSaveFailed(false)
+    try {
+      await onSave(await gridToPng(grid))
+    } catch {
+      setSaveFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   useEffect(() => {
     const g = view.current?.getContext('2d')
@@ -103,69 +122,74 @@ export function PixelEditor({ onSave, onClose, initial, titleKey = 'draw.title' 
   }
 
   return (
-    <dialog ref={ref} class="dialog pixel-dialog" onCancel={(e) => (e.preventDefault(), onClose())}>
+    <dialog ref={ref} class="dialog pixel-dialog" aria-label={t(titleKey)} onCancel={(e) => (e.preventDefault(), !saving && onClose())}>
       <div class="dialog-body">
         <h2>{t(titleKey)}</h2>
-        <div class="pixel-tools" role="toolbar" aria-label={t('draw.tools')}>
-          {(['pencil', 'eraser', 'fill'] as Tool[]).map((name) => (
-            <button type="button" key={name} aria-pressed={tool === name} onClick={() => setTool(name)}>
-              {t(`draw.${name}` as 'draw.pencil')}
+        <div inert={saving}>
+          <div class="pixel-tools" role="toolbar" aria-label={t('draw.tools')}>
+            {(['pencil', 'eraser', 'fill'] as Tool[]).map((name) => (
+              <button type="button" key={name} aria-pressed={tool === name} onClick={() => setTool(name)}>
+                {t(`draw.${name}` as 'draw.pencil')}
+              </button>
+            ))}
+            <button type="button" onClick={() => grid.undo() && redraw((n) => n + 1)}>
+              {t('draw.undo')}
             </button>
-          ))}
-          <button type="button" onClick={() => grid.undo() && redraw((n) => n + 1)}>
-            {t('draw.undo')}
-          </button>
-          <button type="button" onClick={() => (grid.mark(), grid.clear(), redraw((n) => n + 1))}>
-            {t('draw.clear')}
-          </button>
-          <label class="pixel-size">
-            {t('draw.size')}
-            <select value={size} onChange={(e) => changeSize(Number(e.currentTarget.value))}>
-              <option value={16}>16 × 16</option>
-              <option value={32}>32 × 32</option>
-            </select>
-          </label>
+            <button type="button" onClick={() => (grid.mark(), grid.clear(), redraw((n) => n + 1))}>
+              {t('draw.clear')}
+            </button>
+            <label class="pixel-size">
+              {t('draw.size')}
+              <select value={size} onChange={(e) => changeSize(Number(e.currentTarget.value))}>
+                <option value={16}>16 × 16</option>
+                <option value={32}>32 × 32</option>
+              </select>
+            </label>
+          </div>
+          <canvas
+            ref={view}
+            class="pixel-canvas"
+            width={VIEW}
+            height={VIEW}
+            aria-label={t('draw.canvas')}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId)
+              grid.mark()
+              const [x, y] = at(e)
+              last.current = tool === 'fill' ? null : [x, y]
+              paint(x, y, null)
+            }}
+            onPointerMove={(e) => {
+              if (!last.current) return
+              const [x, y] = at(e)
+              paint(x, y, last.current)
+              last.current = [x, y]
+            }}
+            onPointerUp={() => (last.current = null)}
+            onPointerCancel={() => (last.current = null)}
+          />
+          <div class="pixel-palette" role="group" aria-label={t('draw.colors')}>
+            {PALETTE.map((c) => (
+              <button
+                type="button"
+                key={c}
+                class="swatch"
+                style={{ background: c }}
+                aria-label={c}
+                aria-pressed={tool !== 'eraser' && color === c}
+                onClick={() => (setColor(c), tool === 'eraser' && setTool('pencil'))}
+              />
+            ))}
+          </div>
         </div>
-        <canvas
-          ref={view}
-          class="pixel-canvas"
-          width={VIEW}
-          height={VIEW}
-          aria-label={t('draw.canvas')}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture?.(e.pointerId)
-            grid.mark()
-            const [x, y] = at(e)
-            last.current = tool === 'fill' ? null : [x, y]
-            paint(x, y, null)
-          }}
-          onPointerMove={(e) => {
-            if (!last.current) return
-            const [x, y] = at(e)
-            paint(x, y, last.current)
-            last.current = [x, y]
-          }}
-          onPointerUp={() => (last.current = null)}
-          onPointerCancel={() => (last.current = null)}
-        />
-        <div class="pixel-palette" role="group" aria-label={t('draw.colors')}>
-          {PALETTE.map((c) => (
-            <button
-              type="button"
-              key={c}
-              class="swatch"
-              style={{ background: c }}
-              aria-label={c}
-              aria-pressed={tool !== 'eraser' && color === c}
-              onClick={() => (setColor(c), tool === 'eraser' && setTool('pencil'))}
-            />
-          ))}
-        </div>
+        {saveFailed && <p class="dialog-error small" role="alert">{t('image.saveFailed')}</p>}
+        {saving && <p class="muted small" role="status">{t('image.working')}</p>}
         <div class="dialog-buttons">
-          <button type="button" class="primary" disabled={grid.isBlank()} title={grid.isBlank() ? t('draw.blank') : undefined} onClick={() => void gridToPng(grid).then(onSave)}>
+          <button type="button" class="primary" disabled={grid.isBlank()} aria-disabled={saving || undefined}
+            title={grid.isBlank() ? t('draw.blank') : undefined} onClick={() => void save()}>
             {t('draw.save')}
           </button>
-          <button type="button" onClick={onClose}>
+          <button type="button" disabled={saving} onClick={onClose}>
             {t('dialog.cancel')}
           </button>
         </div>

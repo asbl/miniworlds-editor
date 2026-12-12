@@ -89,6 +89,8 @@ export const engineEn: Record<keyof typeof engineDe, string> = {
   'uml.menu.costumes': 'Appearance …',
   'costume.title': '{name}: Appearance',
   'costume.preview': 'Preview',
+  'costume.picture': 'Costume picture',
+  'costume.replace': 'Change',
   'costume.none': 'No picture yet',
   'costume.frames': 'Pictures of the animation',
   'costume.frame': 'Picture {n}',

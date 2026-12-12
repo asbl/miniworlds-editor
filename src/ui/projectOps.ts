@@ -6,7 +6,7 @@ import { createProject } from '../project/create'
 import { createFromTemplate, TEMPLATES } from '../templates'
 import { exportZip, importZip, ZipError } from '../project/zip'
 import { FolderError, importFolder, isSkipped, type FolderSource } from '../project/folder'
-import { detectKind, ENTRY_DEFAULT } from '../project/manifest'
+import { detectKind, ENTRY_DEFAULT, MANIFEST_FILE } from '../project/manifest'
 import { copyAll, validateProjectName, type ProjectStore, type Workspace } from '../workspace'
 import { infoDialog, openDialog, confirmDialog } from './dialogs'
 import { History } from '../history/history'
@@ -272,7 +272,10 @@ export async function promptConvertToClasses(workspace: Workspace, name: string)
 }
 
 export async function exportProjectZip(store: ProjectStore, name: string, overlay: Record<string, string> = {}): Promise<void> {
-  download(`${name}.zip`, await exportZip((await store.open(name)).fs, overlay))
+  const { fs } = await store.open(name)
+  const hasManifest = Object.hasOwn(overlay, MANIFEST_FILE) || await fs.exists(MANIFEST_FILE)
+  const entry = hasManifest ? undefined : (await loadSettings(fs, 'legacy', name, browserKeyValue())).entry
+  download(`${name}.zip`, await exportZip(fs, overlay, entry))
 }
 
 /** Creates a project from a ZIP file; returns its name, or null on failure (the user was informed). */
@@ -282,7 +285,16 @@ export async function importProjectZip(store: ProjectStore, file: File, options:
   const workspace = await store.open(name)
   let count: number
   try {
-    count = await importZip(workspace.fs, new Uint8Array(await file.arrayBuffer()))
+    let entry: string | undefined
+    count = await importZip(workspace.fs, new Uint8Array(await file.arrayBuffer()), (path) => { entry = path })
+    if (entry) {
+      const kind = detectKind(await workspace.fs.list())
+      if (kind !== 'project') {
+        const keyValue = browserKeyValue()
+        const settings = await loadSettings(workspace.fs, kind, name, keyValue)
+        await saveSettings(workspace.fs, kind, name, keyValue, { ...settings, entry })
+      }
+    }
   } catch (error) {
     await store.remove(name).catch(() => {})
     const reason = error instanceof ZipError ? error.message : String(error)

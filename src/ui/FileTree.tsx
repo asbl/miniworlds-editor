@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useId, useMemo, useState } from 'preact/hooks'
 import type { FileEntry } from '../workspace'
 import { t, useLang } from '../i18n'
-import { openContextMenu } from './ContextMenu'
+import { contextMenuButton, openContextMenu } from './ContextMenu'
 
 const plain = (text: string) => text.replace(/\s*…$/, '')
 
@@ -43,14 +43,17 @@ export function buildTree(entries: readonly FileEntry[]): Node[] {
 interface Props {
   entries: readonly FileEntry[]
   active: string | null
+  startFile: string | null
   dirty: ReadonlySet<string>
   onOpen: (path: string) => void
+  onSetStartFile?: (path: string) => void
   onRename: (path: string) => void
   onDelete: (path: string) => void
 }
 
-export function FileTree({ entries, active, dirty, onOpen, onRename, onDelete }: Props) {
+export function FileTree({ entries, active, startFile, dirty, onOpen, onSetStartFile, onRename, onDelete }: Props) {
   useLang()
+  const startFileLabel = useId()
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const tree = useMemo(() => buildTree(entries), [entries])
 
@@ -64,6 +67,8 @@ export function FileTree({ entries, active, dirty, onOpen, onRename, onDelete }:
   const rows = (nodes: Node[], depth: number): preact.JSX.Element[] =>
     nodes.flatMap((node) => {
       const isOpen = node.kind === 'dir' && !collapsed.has(node.path)
+      const isStartFile = node.kind === 'file' && node.path === startFile
+      const setStartFile = node.kind === 'file' && node.path.endsWith('.py') && !isStartFile ? onSetStartFile : undefined
       const row = (
         <li key={node.path} class={node.path === active ? 'row active' : 'row'} style={{ paddingLeft: `${6 + depth * 14}px` }}>
           {node.kind === 'dir' ? (
@@ -72,21 +77,24 @@ export function FileTree({ entries, active, dirty, onOpen, onRename, onDelete }:
               {node.name}
             </button>
           ) : (
-            <button type="button" class="row-main" onClick={() => onOpen(node.path)}>
+            <button type="button" class="row-main"
+              aria-describedby={isStartFile ? startFileLabel : undefined}
+              onClick={() => onOpen(node.path)}>
               <span class="twisty" />
-              {node.name}
+              <span class="file-name" title={node.name}>{node.name}</span>
               {dirty.has(node.path) && <span class="dot" role="img" aria-label={t('tabs.unsaved')}> ●</span>}
             </button>
           )}
-          <button type="button" class="file-actions" aria-label={t('files.actions', { path: node.path })} aria-haspopup="menu" onClick={(e) => {
-            const box = e.currentTarget.getBoundingClientRect()
-            openContextMenu(box.right, box.bottom, [
+          {isStartFile && <span class="start-file-badge" id={startFileLabel}>{t('run.entry.label')}</span>}
+          <button type="button" class="file-actions" aria-label={t('files.actions', { path: node.path })} {...contextMenuButton(({ clientX, clientY, trigger }) => {
+            openContextMenu(clientX, clientY, [
               { header: node.name },
+              ...(setStartFile ? [{ text: t('files.setStartFile'), run: () => setStartFile(node.path) }] : []),
               { text: plain(t('files.rename')), run: () => onRename(node.path) },
               '-',
               { text: t('files.delete'), danger: true, run: () => onDelete(node.path) },
-            ])
-          }}>⋯</button>
+            ], trigger)
+          })}>⋯</button>
         </li>
       )
       return node.kind === 'dir' && isOpen ? [row, ...rows(node.children, depth + 1)] : [row]

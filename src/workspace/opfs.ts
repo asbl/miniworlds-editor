@@ -5,10 +5,10 @@ export class OpfsFs implements Fs {
   constructor(private root: FileSystemDirectoryHandle) {}
 
   /** A project's folder (`projects/<name>`), or with another `area` the folder of that name in it (`history/<name>`). */
-  static async open(projectName: string, area = 'projects'): Promise<OpfsFs> {
+  static async open(projectName: string, area = 'projects', create = true): Promise<OpfsFs> {
     const base = await navigator.storage.getDirectory()
     const parent = await base.getDirectoryHandle(area, { create: true })
-    return new OpfsFs(await parent.getDirectoryHandle(projectName, { create: true }))
+    return new OpfsFs(await parent.getDirectoryHandle(projectName, { create }))
   }
 
   static isSupported(): boolean {

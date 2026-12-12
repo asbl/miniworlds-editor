@@ -12,7 +12,7 @@ import { classAtLine, classSource as modelClassSource, type Member, type ModelCl
 import { UmlDiagram } from '../../uml/UmlDiagram'
 import type { useClassModel } from '../../uml/useModel'
 import type { FileEntry, Fs } from '../../workspace'
-import { openContextMenu } from '../ContextMenu'
+import { openContextMenu, type ContextMenuPoint } from '../ContextMenu'
 import { infoDialog } from '../dialogs'
 import { ImageDialog } from '../ImageDialog'
 import { CostumeDialog } from '../CostumeDialog'
@@ -142,7 +142,7 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
     void session?.open(info.file, { line: member.line, column: 0, length: 0 })
   }
 
-  function onMenu(event: Pick<MouseEvent, 'clientX' | 'clientY'>, info: ModelClass | null, name: string) {
+  function onMenu(point: ContextMenuPoint, info: ModelClass | null, name: string) {
     const base = baseOf(info, name)
     const items: Parameters<typeof openContextMenu>[2] = [{ header: name }]
     if (info?.kind === 'actor') {
@@ -161,7 +161,7 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
     if (base && kind === 'project' && canSubclass(base)) {
       items.push('-', { text: t('uml.menu.subclass', { name }), run: () => onNewClass(base) })
     }
-    if (items.length > 1) openContextMenu(event.clientX, event.clientY, items)
+    if (items.length > 1) openContextMenu(point.clientX, point.clientY, items, point.trigger)
   }
 
   const selectedClass = editable ? classModel.model?.classes.find((c) => c.name === pickedClass) : undefined

@@ -1,7 +1,31 @@
+import type { JSX } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { t, useLang } from '../i18n'
 
 export type ContextItem = { header: string } | '-' | { text: string; run: () => void; danger?: boolean }
+
+export interface ContextMenuPoint {
+  clientX: number
+  clientY: number
+  trigger?: HTMLButtonElement
+}
+
+export function contextMenuButton(show: (point: ContextMenuPoint) => void): Pick<JSX.IntrinsicElements['button'], 'aria-haspopup' | 'onClick' | 'onKeyDown'> {
+  const open = (trigger: HTMLButtonElement) => {
+    const box = trigger.getBoundingClientRect()
+    show({ clientX: box.right, clientY: box.bottom, trigger })
+  }
+  return {
+    'aria-haspopup': 'menu',
+    onClick: (event) => open(event.currentTarget),
+    onKeyDown: (event) => {
+      if (event.key !== 'ArrowDown') return
+      event.preventDefault()
+      event.stopPropagation()
+      open(event.currentTarget)
+    },
+  }
+}
 
 interface Open {
   x: number
@@ -13,8 +37,8 @@ interface Open {
 let setOpenMenu: ((open: Open | null) => void) | null = null
 
 /** Opens the context menu at viewport coordinates. */
-export function openContextMenu(x: number, y: number, items: ContextItem[]): void {
-  setOpenMenu?.({ x, y, items, trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null })
+export function openContextMenu(x: number, y: number, items: ContextItem[], trigger = document.activeElement): void {
+  setOpenMenu?.({ x, y, items, trigger: trigger instanceof HTMLElement ? trigger : null })
 }
 
 /** Rendered once by the app; keeps itself inside the viewport and closes on outside click, scroll and Escape. */
@@ -82,6 +106,7 @@ export function ContextMenuHost() {
         ) : (
           <button
             type="button"
+            tabIndex={-1}
             role="menuitem"
             class={item.danger ? 'danger' : ''}
             key={i}

@@ -99,7 +99,7 @@ with sync_playwright() as p:
 
     # ---- restore everything: removes files that did not exist then
     page.locator(".sidebar-tabs [role=tab]", has_text="Dateien").click()
-    page.locator(".sidebar-tabs .menu-button", has_text="+").click()
+    page.locator(".sidebar-tabs .menu-button", has_text="Hinzufügen").click()
     page.get_by_role("menuitem", name="Neue Klasse").click()
     d = page.locator("dialog[open]")
     d.get_by_label("Klassenname").fill("Neu")

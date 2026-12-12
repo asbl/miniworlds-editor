@@ -20,6 +20,8 @@ interface Props {
   entries: FileEntry[]
   session: Session | null
   active: string | null
+  startFile: string | null
+  onSetStartFile?: (path: string) => void
   dirty: ReadonlySet<string>
   historyApi: ReturnType<typeof useHistory>
   searchSignal: number
@@ -94,7 +96,7 @@ export function Sidebar(p: Props) {
             </button>
           ))}
         </div>
-        {tab === 'files' && <Menu label="+" title={t('files.newFile')} items={addMenu} align="right" />}
+        {tab === 'files' && <Menu label={`${t('files.add')} ▾`} items={addMenu} align="right" />}
       </div>
       {p.kind === 'legacy' && <p class="badge">{t('project.legacyBadge')}</p>}
       <div
@@ -110,7 +112,7 @@ export function Sidebar(p: Props) {
       ) : tab === 'objects' ? (
         p.objects
       ) : tab === 'files' ? (
-        <FileTree entries={p.entries} active={p.active} dirty={p.dirty} onOpen={p.onOpenFile} onRename={p.onRename} onDelete={p.onDelete} />
+        <FileTree entries={p.entries} active={p.active} dirty={p.dirty} startFile={p.startFile} onOpen={p.onOpenFile} onSetStartFile={p.onSetStartFile} onRename={p.onRename} onDelete={p.onDelete} />
       ) : tab === 'api' ? (
         p.api
       ) : tab === 'history' ? (

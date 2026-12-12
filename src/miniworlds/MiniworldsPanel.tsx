@@ -13,7 +13,7 @@ interface Props {
   onInsert: (code: string) => void
 }
 
-/** Controls under the world: Act / Run / Pause, Reset, speed, creating actors; start setup and "save the world" sit in the More menu. */
+/** Controls under the world: transport, speed, creating actors and managing the start setup. */
 export function MiniworldsControls({ controller, state, onReset, onInsert }: Props) {
   useLang()
   const actorClasses = state.classes.filter((c) => c.is_actor)
@@ -50,7 +50,7 @@ export function MiniworldsControls({ controller, state, onReset, onInsert }: Pro
         >
           {speedLabel(state.speedIndex)}
         </button>
-        <Menu label={`${t('miniworlds.more')} ▾`} title={t('miniworlds.moreTitle')} items={setupItems} align="right" />
+        <Menu label={`${t('miniworlds.setup')} ▾`} items={setupItems} align="right" />
       </div>
 
       {actorClasses.length > 0 && (

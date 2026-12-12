@@ -30,16 +30,20 @@ async function candidates(fs: Fs, python: readonly string[]): Promise<StartCandi
   return out
 }
 
-/**
- * Find the configured start file, or ask which Python file should start the project. The first choice and the first entry
- * of the dialog are the file that most likely starts the program (an imported project has no main.py to go by).
- */
-export async function pickEntry(fs: Fs, paths: readonly string[], configured: string, submit: 'run.run' | 'dialog.ok'): Promise<string | null> {
+/** The file Start will run when it can decide without asking. */
+export function automaticStartFile(paths: readonly string[], configured: string): string | null {
   if (paths.includes(configured)) return configured
   if (paths.includes(ENTRY_DEFAULT)) return ENTRY_DEFAULT
-  const python = paths.filter((path) => path.endsWith('.py')).sort()
-  if (python.length <= 1) return python[0] ?? null
+  const python = paths.filter((path) => path.endsWith('.py'))
+  return python.length === 1 ? (python[0] ?? null) : null
+}
 
+/** Ask which Python file starts an ambiguous project, with the most likely answer first. */
+export async function pickEntry(fs: Fs, paths: readonly string[], configured: string, submit: 'run.run' | 'dialog.ok'): Promise<string | null> {
+  const automatic = automaticStartFile(paths, configured)
+  if (automatic) return automatic
+  const python = paths.filter((path) => path.endsWith('.py')).sort()
+  if (python.length === 0) return null
   const ranked = rankStartFiles(await candidates(fs, python))
   const values = await openDialog({
     title: t('run.entry.title'),

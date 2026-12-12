@@ -1,5 +1,6 @@
 import { useMemo } from 'preact/hooks'
 import { count, t, useLang } from '../i18n'
+import { contextMenuButton, type ContextMenuPoint } from '../ui/ContextMenu'
 import { attrText, layoutModel, methodText, STEREOTYPE } from './layout'
 import type { ClassModel, Member, ModelClass } from './model'
 
@@ -28,7 +29,7 @@ interface Props {
   images?: Record<string, string>
   onSelect: (info: ModelClass | null, name: string) => void
   onMember: (info: ModelClass, kind: 'attribute' | 'method', member: Member) => void
-  onMenu: (event: Pick<MouseEvent, 'clientX' | 'clientY'>, info: ModelClass | null, name: string) => void
+  onMenu: (point: ContextMenuPoint, info: ModelClass | null, name: string) => void
   /** Set while the world accepts actors: puts a "+" on every actor class that places one. */
   onPlace?: (name: string) => void
 }
@@ -95,10 +96,8 @@ export function UmlDiagram({ model, details, counts, marks, stale, images = {}, 
                   +
                 </button>
               )}
-              <button type="button" class="uml-actions" aria-label={t('uml.actions', { name: node.name })} aria-haspopup="menu" onClick={(e) => {
-                const box = e.currentTarget.getBoundingClientRect()
-                onMenu({ clientX: box.right, clientY: box.bottom }, info, node.name)
-              }}>⋯</button>
+              <button type="button" class="uml-actions" aria-label={t('uml.actions', { name: node.name })}
+                {...contextMenuButton((point) => onMenu(point, info, node.name))}>⋯</button>
             </div>
             {info && details && (
               <>

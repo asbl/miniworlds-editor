@@ -188,6 +188,20 @@ describe('zip', () => {
     expect(await dst.read('main.py')).toBe('print("neu")')
     expect(await src.read('main.py')).not.toBe('print("neu")') // the project itself stays as it is
   })
+  it('carries the backup start file without replacing a project file of the same name', async () => {
+    const src = new MemoryFs()
+    await src.write('main.py', 'print(1)')
+    await src.write('nested/start.py', 'print(2)')
+    await src.write('.miniworlds-editor-backup.json', 'my notes')
+    const dst = new MemoryFs()
+    let entry: string | undefined
+    const bytes = await exportZip(src, {}, 'nested/start.py')
+    expect(await importZip(dst, bytes, (path) => { entry = path })).toBe(3)
+    expect(entry).toBe('nested/start.py')
+    expect(await dst.read('nested/start.py')).toBe('print(2)')
+    expect(await dst.read('.miniworlds-editor-backup.json')).toBe('my notes')
+    expect(await dst.exists('.miniworlds-editor-backup-2.json')).toBe(false)
+  })
   it('strips a single wrapper folder and junk, as zipped by the OS', async () => {
     const bytes = zipSync({ 'Demo/main.py': new Uint8Array([49]), 'Demo/classes/A.py': new Uint8Array([50]), '__MACOSX/Demo/._main.py': new Uint8Array([0]), 'Demo/.DS_Store': new Uint8Array([0]) })
     const fs = new MemoryFs()

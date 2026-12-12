@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useModalDialog } from './useModalDialog'
 import { t, useLang } from '../i18n'
 import { mimeOf } from '../miniworlds/imageLibrary'
@@ -27,36 +27,47 @@ export function CostumeDialog({ fs, className, initial, onSource, onApply, onClo
   const [fps, setFps] = useState(initial.speed ? Math.min(MAX_FPS, speedToFps(initial.speed)) : 6)
   const [loop, setLoop] = useState(initial.loop)
   const [urls, setUrls] = useState<Record<string, string>>({})
-  const urlsRef = useRef(urls)
-  urlsRef.current = urls
+  const thumbnails = useMemo(() => new Map<string, Promise<string | null>>(), [fs])
   const [shown, setShown] = useState(0)
   const [adding, setAdding] = useState<number | 'append' | null>(null)
+  const applyButton = useRef<HTMLButtonElement>(null)
+  const focusApply = useRef(false)
 
-  // thumbnails of the frames (loaded once per path)
   useEffect(() => {
     let stale = false
-    const made: string[] = []
-    void (async () => {
-      const next: Record<string, string> = {}
-      for (const path of frames) {
-        if (next[path]) continue
-        if (urls[path]) {
-          next[path] = urls[path] as string
-          continue
-        }
-        if (!(await fs.exists(path))) continue
-        const url = URL.createObjectURL(new Blob([(await fs.readBytes(path)) as BlobPart], { type: mimeOf(path) }))
-        made.push(url)
-        next[path] = url
+    void Promise.all([...new Set(frames)].map(async (path) => {
+      let thumbnail = thumbnails.get(path)
+      if (!thumbnail) {
+        thumbnail = fs.readBytes(path)
+          .then((bytes) => URL.createObjectURL(new Blob([bytes as BlobPart], { type: mimeOf(path) })))
+          .catch(() => null)
+        thumbnails.set(path, thumbnail)
       }
-      if (!stale) setUrls((old) => ({ ...old, ...next }))
-    })()
+      const url = await thumbnail
+      if (!url && thumbnails.get(path) === thumbnail) thumbnails.delete(path)
+      return [path, url] as const
+    })).then((entries) => {
+      if (!stale) {
+        setUrls(Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry[1] !== null)))
+      }
+    })
     return () => {
       stale = true
     }
-    // bewusst schmal: diese Eingaben ändern das Ergebnis, alles andere ist stabil oder kommt über eine Ref
-  }, [frames, fs])
-  useEffect(() => () => Object.values(urlsRef.current).forEach((u) => URL.revokeObjectURL(u)), [])
+  }, [frames, fs, thumbnails])
+  useEffect(() => () => {
+    for (const thumbnail of thumbnails.values()) {
+      void thumbnail.then((url) => { if (url) URL.revokeObjectURL(url) })
+    }
+    thumbnails.clear()
+  }, [thumbnails])
+
+  useEffect(() => {
+    if (adding === null && focusApply.current) {
+      focusApply.current = false
+      applyButton.current?.focus()
+    }
+  }, [adding])
 
   // the preview: one frame after the other, at the chosen speed
   useEffect(() => {
@@ -80,39 +91,53 @@ export function CostumeDialog({ fs, className, initial, onSource, onApply, onClo
     <dialog ref={ref} class="dialog wide-dialog appearance-dialog" aria-labelledby="appearance-title" onCancel={(e) => (e.preventDefault(), onClose())}>
       <div class="dialog-body">
         <h2 id="appearance-title">{t('costume.title', { name: className })}</h2>
-        <div class="costume-main">
-          <div class="costume-preview" aria-label={t('costume.preview')}>
-            {current && urls[current] ? <img src={urls[current]} alt="" /> : <span class="muted small">{t('costume.none')}</span>}
+        {frames.length === 0 ? (
+          <div class="costume-empty">
+            <p class="muted">{t('costume.none')}</p>
+            <button type="button" class="primary" onClick={() => setAdding('append')}>
+              <span aria-hidden="true">＋</span> {t('costume.add')}
+            </button>
           </div>
-          <ol class="costume-strip" aria-label={t('costume.frames')}>
-            {frames.map((path, i) => (
-              <li key={`${path}-${i}`} class={i === Math.min(shown, frames.length - 1) && frames.length > 1 ? 'costume-frame current' : 'costume-frame'}>
-                <button type="button" class="costume-change" aria-label={t('costume.change', { n: i + 1 })} onClick={() => setAdding(i)}>
-                  {urls[path] ? <img src={urls[path]} alt="" /> : <span class="missing">?</span>}
+        ) : <div class="costume-main">
+          <figure class="costume-preview">
+            <div class="costume-preview-stage">
+              {current && urls[current] ? <img src={urls[current]} alt="" /> : <span class="muted" aria-hidden="true">?</span>}
+            </div>
+            <figcaption class="muted small">{t('costume.preview')}</figcaption>
+          </figure>
+          <div class="costume-sequence">
+            <h3 class="muted small" id="costume-frames-title">{t(frames.length > 1 ? 'costume.frames' : 'costume.picture')}</h3>
+            <ol class="costume-strip" aria-labelledby="costume-frames-title">
+              {frames.map((path, i) => (
+                <li key={`${path}-${i}`} class={i === Math.min(shown, frames.length - 1) && frames.length > 1 ? 'costume-frame current' : 'costume-frame'}>
+                  <button type="button" class="costume-change" title={path} aria-label={t('costume.change', { n: i + 1 })} onClick={() => setAdding(i)}>
+                    {urls[path] ? <img src={urls[path]} alt="" /> : <span class="missing">?</span>}
+                    <span>{t('costume.replace')}</span>
+                  </button>
+                  {frames.length > 1 && <span class="small muted">{i + 1}</span>}
+                  <span class="costume-actions">
+                    {frames.length > 1 && <>
+                      <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={t('costume.earlier')} title={t('costume.earlier')}>
+                        ◀
+                      </button>
+                      <button type="button" disabled={i === frames.length - 1} onClick={() => move(i, 1)} aria-label={t('costume.later')} title={t('costume.later')}>
+                        ▶
+                      </button>
+                    </>}
+                    <button type="button" onClick={() => remove(i)} aria-label={t('costume.remove')} title={t('costume.remove')}>
+                      ✕
+                    </button>
+                  </span>
+                </li>
+              ))}
+              <li class="costume-add">
+                <button type="button" onClick={() => setAdding('append')}>
+                  <span aria-hidden="true">＋</span> {t('costume.add')}
                 </button>
-                <span class="small muted">{i + 1}</span>
-                <span class="costume-actions">
-                  {frames.length > 1 && <>
-                  <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={t('costume.earlier')} title={t('costume.earlier')}>
-                    ◀
-                  </button>
-                  <button type="button" disabled={i === frames.length - 1} onClick={() => move(i, 1)} aria-label={t('costume.later')} title={t('costume.later')}>
-                    ▶
-                  </button>
-                  </>}
-                  <button type="button" onClick={() => remove(i)} aria-label={t('costume.remove')} title={t('costume.remove')}>
-                    ✕
-                  </button>
-                </span>
               </li>
-            ))}
-            <li class="costume-add">
-              <button type="button" onClick={() => setAdding('append')}>
-                ＋ {t('costume.add')}
-              </button>
-            </li>
-          </ol>
-        </div>
+            </ol>
+          </div>
+        </div>}
         {frames.length > 1 && <div class="costume-options">
           <label class="costume-speed">
             <span>{t('costume.speed')}</span>
@@ -129,7 +154,7 @@ export function CostumeDialog({ fs, className, initial, onSource, onApply, onClo
           <button type="button" onClick={onClose}>
             {t('dialog.cancel')}
           </button>
-          <button type="button" class="primary" disabled={frames.length === 0} onClick={() => onApply({ frames, speed: frames.length > 1 ? fpsToSpeed(fps) : null, loop })}>
+          <button ref={applyButton} type="button" class="primary" disabled={frames.length === 0} onClick={() => onApply({ frames, speed: frames.length > 1 ? fpsToSpeed(fps) : null, loop })}>
             {t(frames.length > 1 ? 'costume.applyAnimation' : 'costume.applyImage')}
           </button>
         </div>
@@ -140,6 +165,12 @@ export function CostumeDialog({ fs, className, initial, onSource, onApply, onClo
           className={className}
           current={typeof adding === 'number' ? frames[adding] ?? null : null}
           onChoose={(path, source) => {
+            if (source?.source === 'drawn') {
+              const previous = thumbnails.get(path)
+              thumbnails.delete(path)
+              if (previous) void previous.then((url) => { if (url) URL.revokeObjectURL(url) })
+            }
+            if (frames.length === 0) focusApply.current = true
             setAdding(null)
             if (source) onSource(path, source)
             setFrames((list) => adding === 'append' ? [...list, path] : list.map((old, i) => i === adding ? path : old))

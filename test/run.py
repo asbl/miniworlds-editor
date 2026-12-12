@@ -271,7 +271,7 @@ with sync_playwright() as p:
 
     # --- packages
     page.get_by_role("button", name="Projekt:").click()
-    page.get_by_role("menuitem", name="Python …").click()
+    page.get_by_role("menuitem", name="Python-Einstellungen …").click()
     page.get_by_role("button", name="Pakete").click()
     dialog = page.locator("dialog[open]")
     dialog.get_by_label("Paket").fill("six==1.16.0")
@@ -292,7 +292,7 @@ with sync_playwright() as p:
 
     # --- version picker and update warning
     page.get_by_role("button", name="Projekt:").click()
-    page.get_by_role("menuitem", name="Python …").click()
+    page.get_by_role("menuitem", name="Python-Einstellungen …").click()
     items = page.locator("#python-title + label option").all_inner_texts()
     check("version list offered", len(items) > 10 and "Neueste" in items[0], items[:4])
     check("limited versions are labelled", any("eingeschränkt" in i for i in items))

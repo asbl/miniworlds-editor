@@ -61,7 +61,7 @@ with sync_playwright() as p:
     check("app shell starts without server", eventually(lambda: page.locator(".tree").count() > 0, 30000))
     check("project is still there", eventually(lambda: page.locator(".tree .row-main", has_text="main.py").count() > 0, 10000))
     page.get_by_role("button", name="Projekt:").click()
-    page.get_by_role("menuitem", name="Python …").click()
+    page.get_by_role("menuitem", name="Python-Einstellungen …").click()
     check("offline note in Python settings", eventually(lambda: "offline" in page.locator("dialog[open]").inner_text().lower(), 30000))
     page.get_by_role("button", name="Schließen", exact=True).click()
     check("world boots from the cache", wait_ready(page, 150000))
