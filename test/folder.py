@@ -44,7 +44,7 @@ with sync_playwright() as p:
 
     # ---- folder picker
     page.get_by_role("button", name="Projekt:").click()
-    check("the project menu offers import", page.get_by_role("menuitem", name="Importieren").count() + page.locator(".menu-items button", has_text="Importieren").count() >= 1)
+    check("the project menu offers import", page.get_by_role("menuitem", name="Projekt importieren …", exact=True).count() == 1)
     page.keyboard.press("Escape")
     page.locator("input[webkitdirectory]").set_input_files(folder)
     check("the folder becomes a project of the same name", eventually(lambda: "Projekt: Meine Krabbe" in page.inner_text(".topbar"), 20000), page.inner_text(".topbar"))
@@ -90,7 +90,10 @@ with sync_playwright() as p:
         check("two dropped folders become two projects", eventually(lambda: page.locator("dialog[open]").count() == 1, 20000))  # "Ohne main" has no main.py
         page.locator("dialog[open]").get_by_role("button", name="OK").click()
         page.get_by_role("button", name="Projekt:").click()
-        items = [i.strip(" ✓\n") for i in page.locator(".menu-items button").all_inner_texts()]
+        page.get_by_role("menuitem", name="Projekt öffnen …", exact=True).click()
+        chooser = page.get_by_role("dialog", name="Projekt öffnen", exact=True)
+        chooser.wait_for()
+        items = [label.strip() for label in chooser.locator("label.radio").all_inner_texts()]
         page.keyboard.press("Escape")
         check("each has its own project", "Zweite Welt" in items and "Ohne main" in items, str(items))
 

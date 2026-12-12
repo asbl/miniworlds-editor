@@ -570,8 +570,12 @@ input[type=text], input[type=search], select {
 .world-panel > * { flex: none; }
 .world-panel > .world-stage { flex: 1 1 clamp(120px, 42%, 360px); container-type: size; }
 .world-panel > .world-stage.popped { flex: none; container-type: normal; }
-/* with the editing tools the world hangs from the top: lines that appear below it then do not push it around */
-.world-stage.editable:not(:fullscreen) { align-items: start; }
+/* Keep the editing surface stable and scroll any extra inspector content below it. */
+.world-panel:has(> .world-stage.editable) { scrollbar-gutter: stable; }
+.world-panel > .world-stage.editable:not(.popped, :fullscreen) {
+  flex: 0 0 clamp(120px, 42%, 360px);
+  align-items: start;
+}
 .world-stage:not(:fullscreen) .world-canvas { display: block; width: min(100cqw, calc(100cqh * var(--ar))); }
 .world-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .world-auto-reload { flex: 1 1 0; min-width: 105px; align-items: center; }
