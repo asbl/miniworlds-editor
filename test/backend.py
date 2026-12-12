@@ -29,6 +29,14 @@ URL = 'http://localhost:4189/'
 LTI_SECRET = 'browser-test-bridge'
 
 
+def open_local_projects(page):
+    page.get_by_role('button', name='Projekt:').click()
+    page.get_by_role('menuitem', name='Projekt öffnen …', exact=True).click()
+    dialog = page.get_by_role('dialog', name='Projekt öffnen', exact=True)
+    dialog.wait_for()
+    return dialog
+
+
 def lti_assertion(binding: str, link: str) -> str:
     """Dieselbe Form wie miniworlds-lti/app/assertion.py, gegen das echte Backend."""
     body = base64.urlsafe_b64encode(json.dumps(
@@ -119,8 +127,8 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
                 check('the welcome card opens a project by code', eventually(lambda: 'Server-Projekt' in page.inner_text('.topbar')))
                 page.wait_for_timeout(1500)  # the offer to copy a local project would come right after the project opened
                 check('the untouched starter project is not offered for an empty server project', page.locator('dialog[open]').count() == 0)
-                page.locator('.topbar .menu-button').filter(has_text='Projekt:').click()
-                check('the untouched starter project is gone', 'Mein Projekt' not in page.inner_text('.menu-items'))
+                projects = open_local_projects(page)
+                check('the untouched starter project is gone', projects.get_by_role('radio', name='Mein Projekt', exact=True).count() == 0)
                 context.close()
                 linked = request('/api/teacher/projects', {'count': 1}, headers=teacher)['projects'][0]
                 context = browser.new_context(locale='de-DE', viewport={'width': 1440, 'height': 1000})
@@ -137,8 +145,8 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
                 page.goto(URL); page.wait_for_selector('dialog.welcome[open]')
                 page.click('.welcome-code')
                 page.locator('.backend-dialog').get_by_role('button', name='Abbrechen', exact=True).click()
-                page.locator('.topbar .menu-button').filter(has_text='Projekt:').click()
-                check('cancelling the code dialog keeps the starter project', 'Mein Projekt' in page.inner_text('.menu-items'))
+                projects = open_local_projects(page)
+                check('cancelling the code dialog keeps the starter project', projects.get_by_role('radio', name='Mein Projekt', exact=True).is_checked())
                 context.close()
                 context = browser.new_context(locale='de-DE', viewport={'width': 1440, 'height': 1000})
                 context.add_init_script(FILES_FIRST)
@@ -253,8 +261,8 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
                 page.get_by_label('Stand vom anderen Gerät übernehmen').check()
                 page.locator('dialog[open] button.primary').click()
                 check('the other device version is loaded', eventually(lambda: 'other tab' in page.locator('.cm-content').inner_text(), 15000))
-                page.locator('.topbar .menu-button').filter(has_text='Projekt:').click()
-                check('the draft survives as a local project', eventually(lambda: page.locator('[role^=menuitem]').filter(has_text='Entwurf').count() >= 1))
+                projects = open_local_projects(page)
+                check('the draft survives as a local project', projects.get_by_role('radio', name='Entwurf').count() >= 1)
                 page.keyboard.press('Escape')
                 check('server version is untouched by the choice', 'other tab' in saved_source())
                 # Auto sign-out: a device that stays idle saves and signs out by itself.
