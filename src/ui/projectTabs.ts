@@ -1,3 +1,27 @@
+import type { Workspace } from '../workspace'
+
+export interface EditLease {
+  project: string
+  release: () => void
+}
+
+export function tryEdit(project: string, locks: LockManager): Promise<EditLease | null> {
+  return new Promise((resolve, reject) => {
+    void locks.request(`miniworlds-editor.edit.${project}`, { ifAvailable: true }, (lock) => {
+      if (!lock) return resolve(null)
+      return new Promise<void>((release) => resolve({ project, release }))
+    }).catch(reject)
+  })
+}
+
+export function viewerWorkspace({ fs, kind }: Workspace): Workspace {
+  const deny = async () => { throw new DOMException('Read-only project', 'NotAllowedError') }
+  return { kind, readOnly: true, fs: {
+    list: () => fs.list(), exists: path => fs.exists(path), read: path => fs.read(path), readBytes: path => fs.readBytes(path),
+    write: deny, remove: deny, rename: deny,
+  } }
+}
+
 /**
  * Minimal shape of a BroadcastChannel (the browser one, or a fake in tests).
  * Only what presence detection needs.
@@ -22,8 +46,7 @@ function browserChannel(name: string): TabChannel | null {
 }
 
 /**
- * Reports whether the same project is open in another tab of this browser. It cannot prevent two tabs from editing
- * (that would need making one of them read-only), but it makes the danger visible before work is overwritten.
+ * Reports whether the same project is open in another tab of this browser.
  *
  * The protocol is deliberately small: every tab says hello now and then, answers a hello with "here", and says bye
  * when it leaves. Messages from the same tab are ignored.

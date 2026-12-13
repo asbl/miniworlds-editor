@@ -606,3 +606,28 @@ Plan und Begründung: `docs/klassen-split.md`.
   oben im angezeigten Editorfenster ohne Zeilenmarkierung (`markNote`, `line: 0` in [editorHost.ts](src/ui/editorHost.ts),
   Aufruf in [useProgram.ts](src/ui/useProgram.ts)); die Konsole behält den Traceback mit Handbuch-Link. Behebt den P3 aus dem
   Gesamt-Audit 2026-12-06. Bestehende Fehlerkarten-Prüfungen (`test/help.py`, `test/layout.py`) laufen weiter grün.
+
+### Sprint 1: Unterrichts-Check, Serververgleich mit Revision, Tab-Sperre, externe Änderungen (2026-12-13, Branch `feat/project-tasks-and-gallery-import`)
+
+Umgesetzt und getestet (Vitest 908 grün; `test/robustness.py` 25, `test/history.py` 29, `test/pwa.py`, `test/backend.py` 64, `test/smoke.py`, `test/welcome.py` jeweils alle Checks in Chromium):
+- **Unterrichts-Check** ([ClassroomCheck.tsx](src/ui/ClassroomCheck.tsx), im Einstellungs-Dialog): prüft nacheinander
+  Speicher (Schreiben/Lesen in OPFS, Warnung bei wenig Platz), Server-Erreichbarkeit (`/api/compatibility`) und bootet
+  eine **isolierte Testwelt** (eigener Runner, das Schülerprogramm bleibt unberührt) mit Fortschrittsanzeige und
+  Versionsausgabe; danach ein zweiter Start **ausschließlich aus dem Service-Worker-Cache** (`cacheOnly` in
+  [browser.ts](src/runtime/browser.ts)/[worker.ts](src/runtime/worker.ts)), damit „offline startfähig“ nachweisbar ist.
+- **Serververgleich gegen eine geprüfte Revision:** [projects.ts](src/backend/projects.ts) und [server.ts](src/backend/server.ts)
+  merken die Revision, gegen die verglichen wurde (`reviewedRevision`); hat sich der Server inzwischen geändert, wird
+  mit 409 „Serverstand geändert. Bitte erneut vergleichen.“ abgelehnt statt still zu überschreiben. `conflictPreview`
+  zeigt beide Stände (lokal vs. Server) im bekannten Verlaufs-Dialog, „Serverstand laden“ sichert den Entwurf als eigenes
+  lokales Projekt. Tests: `test/backend.py` („newer server is never silently overwritten“, „comparison shows draft and
+  remote text“, „cancelling preserves both versions“ …), `backend.test.ts`.
+- **Tab-Sperre statt nur Warnung:** [projectTabs.ts](src/ui/projectTabs.ts) — `tryEdit` holt per `navigator.locks` eine
+  Schreib-Sperre (`EditLease`); ein zweiter Tab auf demselben OPFS-Projekt öffnet **nur lesend** (`viewerWorkspace`),
+  „Jetzt speichern“ ist dort wirkungslos, Verlässt der schreibende Tab das Projekt, kann der andere übernehmen
+  (Übergabe des geflushten Stands). Im Speicher-Fallback (kein OPFS) bleibt die bisherige Warnung.
+- **Externe Änderungen erkennen:** [session.ts](src/ui/session.ts) merkt sich pro Datei den zuletzt geschriebenen Stand
+  (`baseline`); schreibt etwas außerhalb des Editors dieselbe Datei, wird der Autosave mit „außerhalb des Editors“
+  verweigert, der Konflikt-Entwurf bleibt per ZIP rettbar, „Datei neu laden“ übernimmt die externe Fassung
+  (`discardConflict`). Tests in `test/robustness.py`.
+- **Ehrlicher Speicher-Fallback:** Im reinen Tab-Speicher (kein OPFS) heißt der Status „Nur in diesem Tab“ statt „gespeichert“,
+  „Jetzt speichern“ im Konto-Menü ist deaktiviert und das Menü erklärt „beim Neuladen verloren“.

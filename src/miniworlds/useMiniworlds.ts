@@ -12,7 +12,7 @@ const SAVE_DELAY_MS = 300
 const POLL_MS = 300
 
 /** miniworlds.json of the open project: loaded once, saved shortly after every change. */
-export function useMiniworldsMeta(fs: Fs, onFileCreated: () => void) {
+export function useMiniworldsMeta(fs: Fs, onFileCreated: () => void, readOnly = false) {
   const ref = useRef<MiniworldsMeta>(emptyMeta())
   const [meta, setMetaState] = useState<MiniworldsMeta>(ref.current)
   const [loaded, setLoaded] = useState(false)
@@ -50,12 +50,13 @@ export function useMiniworldsMeta(fs: Fs, onFileCreated: () => void) {
   const setMeta = useCallback(
     (next: MiniworldsMeta) => {
       ref.current = next
-      dirty.current = true
       setMetaState(next)
+      if (readOnly) return
+      dirty.current = true
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS)
     },
-    [flush],
+    [flush, readOnly],
   )
 
   return { meta, loaded, metaRef: ref, setMeta, flush }

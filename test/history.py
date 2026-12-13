@@ -16,7 +16,8 @@ AXE = os.path.join(ROOT, "node_modules", "axe-core", "axe.min.js")
 def history_tab(page):
     if not page.locator(".status-history").is_visible():
         page.locator(".pane-tabs [role=tab]").nth(1).click()
-    page.locator(".status-history").click()
+    # the loading banner can cover the status line while Python boots on a slow machine
+    page.locator(".status-history").click(timeout=180000)
 
 
 def rows(page):

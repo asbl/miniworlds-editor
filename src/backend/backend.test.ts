@@ -3,7 +3,7 @@ import { MemoryFs, MemoryStore } from '../workspace'
 import { BackendClient, decode, encode, type RemoteProject } from './client'
 import { BackendConnection, BackendProjects } from './projects'
 import { parseAppConfig } from '../config/appConfig'
-import { restoreVersion, serverVersion, thin } from './server'
+import { conflictPreview, restoreVersion, serverVersion, thin } from './server'
 
 class TestStorage implements Storage {
   private data = new Map<string, string>()
@@ -187,7 +187,10 @@ describe('optional backend', () => {
       send.mockImplementation(async () => json({ ...project(), revision: 4, save: { source: 'other device', db: null } }))
       expect(await conn.checkRemote()).toBe('conflict')
       expect(conn.status).toBe('conflict')
-      const copy = await manager.takeServer(conn)
+      const preview = await conflictPreview(conn)
+      expect(preview.old['main.py']).toBe('other device')
+      expect(preview.current['main.py']).toBe('my draft')
+      const copy = await manager.takeServer(conn, preview.revision)
       expect(copy).toContain('Entwurf')
       expect(await (await store.open(copy)).fs.read('main.py')).toBe('my draft')
       const fresh = (await manager.open(name, await store.open(name)))!; sessions.push(fresh)
@@ -202,9 +205,21 @@ describe('optional backend', () => {
       send.mockResolvedValue(json({ ...project(), revision: 4 }))
       await conn.checkRemote()
       send.mockImplementation(async (path, init) => String(path).endsWith('/save') ? json({ revision: 5 }) : json({ ...project(), revision: 4 }))
-      await conn.keepLocal()
+      await conn.keepLocal(4)
       expect(JSON.parse(String((send.mock.calls.filter(c => String(c[0]).endsWith('/save')).at(-1)?.[1] as RequestInit).body)).base_revision).toBe(4)
       expect(conn.dirty).toBe(false); expect(conn.revision).toBe(5)
+    })
+    it('does not replace a server revision newer than the comparison', async () => {
+      const { send, conn, manager } = await setup()
+      await conn.workspace.fs.write('main.py', 'mine')
+      send.mockImplementation(async path => String(path).endsWith('/save') ? json({}, 409) : json({ ...project(), revision: 5 }))
+      await conn.keepLocal(4)
+      expect(JSON.parse(String(send.mock.calls.at(-1)?.[1]?.body)).base_revision).toBe(4)
+      expect(conn.status).toBe('conflict')
+      expect(conn.revision).toBe(1)
+      await expect(manager.takeServer(conn, 4)).rejects.toThrow('Serverstand')
+      expect(conn.dirty).toBe(true)
+      expect(await conn.local.fs.read('main.py')).toBe('mine')
     })
     it('sweeps clean copies of an earlier browser session but never drafts or another tab\'s project', async () => {
       const { meta, secrets, store, manager, name, conn } = await setup()

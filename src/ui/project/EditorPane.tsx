@@ -11,6 +11,7 @@ import { BinaryViewer } from '../ImageViewer'
 import type { Session, SessionState } from '../session'
 
 interface Props {
+  savedLabel: string
   fs: Fs
   session: Session | null
   state: SessionState
@@ -26,7 +27,7 @@ interface Props {
 }
 
 /** The middle column: file tabs, the code (or a picture), and the status line. */
-export function EditorPane({ fs, session, state, mount, host, language, languageState, problems, embedded, memoryOnly, historyOpen, onOpenHistory }: Props) {
+export function EditorPane({ fs, session, state, mount, host, language, languageState, problems, embedded, memoryOnly, savedLabel, historyOpen, onOpenHistory }: Props) {
   const active = state.active
   const showBinary = active !== null && !isTextPath(active)
   const isPython = active !== null && active.endsWith('.py')
@@ -118,7 +119,7 @@ export function EditorPane({ fs, session, state, mount, host, language, language
           {t('history.title')}
         </button>
         <span class={state.failed.size > 0 ? 'status-save failed' : 'status-save'}>
-          {state.failed.size > 0 ? t('status.unsaved') : state.dirty.size > 0 ? t('status.saving') : t('status.saved')}
+          {state.failed.size > 0 ? t('status.unsaved') : state.dirty.size > 0 ? t('status.saving') : savedLabel}
         </span>
       </div>
     </div>

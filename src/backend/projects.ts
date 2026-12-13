@@ -11,6 +11,22 @@ const hasDraft = (data: RecordData) => data.dirty || Object.keys(data.answerDraf
 export type SyncStatus = 'saved' | 'pending' | 'saving' | 'offline' | 'conflict' | 'login' | 'readonly'
 const prefix = (base: string) => `miniworlds-backend:${base}:`
 
+export async function remoteFiles(project: RemoteProject, client: BackendClient) {
+  const files: Record<string, Uint8Array> = Object.create(null)
+  for (const [path, content] of Object.entries(project.save?.files ?? {})) {
+    if (normalizePath(path) !== path) throw new Error('Ungültiger Projektpfad')
+    files[path] = decode(content)
+  }
+  if (!project.save?.files) files['main.py'] = new TextEncoder().encode(project.save?.source ?? '')
+  if (project.save?.db) files['save.db'] = decode(project.save.db)
+  for (const asset of project.save?.files ? [] : project.media) {
+    const path = asset.filename ?? asset.orig_name.replace(/[^\w.\-]/g, '_')
+    if (normalizePath(path) !== path) throw new Error('Ungültiger Medienpfad')
+    if (!(path in files)) files[path] = new Uint8Array(await (await client.request(`/api/play/media/${asset.id}/file`)).arrayBuffer())
+  }
+  return files
+}
+
 /** Project files remain in the ordinary local store, so failed saves survive a reload and can always be exported. */
 export class BackendProjects {
   private connections = new Map<string, BackendConnection>()
@@ -75,25 +91,15 @@ export class BackendProjects {
     if (!token) throw new ApiError(401, 'Bitte den Projektcode erneut eingeben.')
     return this.attach(name, new BackendClient(this.base, token))
   }
-  private async attach(name: string, client: BackendClient) {
+  private async attach(name: string, client: BackendClient, reviewedRevision?: number) {
     const workspace = await this.store.open(name)
     await withLock(this.key(name), async () => {
       const project = await client.json<RemoteProject>('/api/play/project')
       const raw = this.meta.getItem(this.key(name))
       const old = raw ? JSON.parse(raw) as RecordData : null
-      if (!old || !hasDraft(old)) {
-        const files: Record<string, Uint8Array> = {}
-        for (const [path, content] of Object.entries(project.save?.files ?? {})) {
-          if (normalizePath(path) !== path) throw new Error('Ungültiger Projektpfad')
-          files[path] = decode(content)
-        }
-        if (!project.save?.files) files['main.py'] = new TextEncoder().encode(project.save?.source ?? '')
-        if (project.save?.db) files['save.db'] = decode(project.save.db)
-        for (const asset of project.save?.files ? [] : project.media) {
-          const path = asset.filename ?? asset.orig_name.replace(/[^\w.\-]/g, '_')
-          if (normalizePath(path) !== path) throw new Error('Ungültiger Medienpfad')
-          if (!(path in files)) files[path] = new Uint8Array(await (await client.request(`/api/play/media/${asset.id}/file`)).arrayBuffer())
-        }
+      if (reviewedRevision !== undefined && project.revision !== reviewedRevision) throw new ApiError(409, 'Serverstand geändert. Bitte erneut vergleichen.')
+      if (!old || !hasDraft(old) || reviewedRevision !== undefined) {
+        const files = await remoteFiles(project, client)
         await exclusiveFs(workspace.fs, async fs => {
           for (const entry of await fs.list()) if (entry.kind === 'file' && !(entry.path in files)) await fs.remove(entry.path)
           for (const [path, bytes] of Object.entries(files)) await fs.write(path, bytes)
@@ -149,7 +155,7 @@ export class BackendProjects {
     await connection.sync()
   }
   /** A server version is newer than the unsaved draft: keep the draft as a separate local project, then take the server version. */
-  async takeServer(connection: BackendConnection): Promise<string> {
+  async takeServer(connection: BackendConnection, reviewedRevision: number): Promise<string> {
     const stamp = new Date(), two = (n: number) => String(n).padStart(2, '0')
     const base = `${connection.project.title.slice(0, 35)} (Entwurf ${two(stamp.getDate())}.${two(stamp.getMonth() + 1)}. ${two(stamp.getHours())}.${two(stamp.getMinutes())})`
     let copy = base
@@ -158,8 +164,7 @@ export class BackendProjects {
     for (const entry of await connection.local.fs.list()) {
       if (entry.kind === 'file') await target.fs.write(entry.path, await connection.local.fs.readBytes(entry.path))
     }
-    await connection.discardDraft()
-    await this.attach(connection.name, connection.client)
+    await this.attach(connection.name, connection.client, reviewedRevision)
     return copy
   }
   pendingCodes(): { name: string; code: string }[] {
@@ -239,7 +244,7 @@ export class BackendConnection {
     clearTimeout(this.timer)
     if (!this.blocked && !this.disposed) this.timer = setTimeout(() => { void this.sync() }, 1500)
   }
-  async sync(): Promise<void> {
+  async sync(reviewedRevision?: number): Promise<void> {
     clearTimeout(this.timer)
     if (this.disposed || this.blocked) return
     await withLock(this.lockKey, async () => {
@@ -256,7 +261,7 @@ export class BackendConnection {
           })
           const result = await this.client.json<{ revision: number }>('/api/play/save', 'PUT', {
             source: files['main.py'] ? new TextDecoder().decode(decode(files['main.py'])) : '', db: files['save.db'] ?? null,
-            files, base_revision: this.data.revision,
+            files, base_revision: reviewedRevision ?? this.data.revision,
           })
           this.data.revision = result.revision
           this.data.dirty = false
@@ -295,14 +300,9 @@ export class BackendConnection {
       })
     } catch { return 'same' } // offline or signed out: the normal save reports that
   }
-  /** Keep this draft: adopt the server's revision, so the next save replaces it (the server keeps its history). */
-  async keepLocal() {
-    const remote = await this.client.json<RemoteProject>('/api/play/project')
-    await withLock(this.lockKey, async () => { this.load(); this.data.revision = remote.revision; this.persist() })
-    await this.retry()
-  }
-  async discardDraft() {
-    await withLock(this.lockKey, async () => { this.load(); this.data.dirty = false; delete this.data.answerDrafts; this.persist() })
+  async keepLocal(reviewedRevision: number) {
+    this.blocked = false
+    await this.sync(reviewedRevision)
   }
   async answer(assignment: number, item: number, checked: boolean) {
     await withLock(this.lockKey, async () => {

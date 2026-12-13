@@ -7,7 +7,7 @@ import type { Session } from './session'
 const keyValue = browserKeyValue()
 
 /** Per-project runtime settings (pinned engine version, packages, start file): in project.toml, or browser storage for single-file projects. */
-export function useSettings(fs: Fs, kind: ProjectKind, projectName: string, session: Session | null, entries: readonly FileEntry[], manifestDirty: boolean) {
+export function useSettings(fs: Fs, kind: ProjectKind, projectName: string, session: Session | null, entries: readonly FileEntry[], manifestDirty: boolean, readOnly = false) {
   const [settings, setSettings] = useState<ProjectSettings>(DEFAULT_SETTINGS)
   const [loaded, setLoaded] = useState(false)
   const writes = useRef(Promise.resolve())
@@ -43,7 +43,7 @@ export function useSettings(fs: Fs, kind: ProjectKind, projectName: string, sess
       const saved = writes.current.then(async () => {
         await session?.saveAll() // project.toml may be open with unsaved edits
         const next = { ...(await readStored()), ...patch }
-        await saveSettings(fs, kind, projectName, keyValue, next)
+        if (!readOnly) await saveSettings(fs, kind, projectName, keyValue, next)
         revision.current += 1
         setSettings(next)
         setLoaded(true)
@@ -55,7 +55,7 @@ export function useSettings(fs: Fs, kind: ProjectKind, projectName: string, sess
       writes.current = saved.catch(() => {})
       return saved
     },
-    [fs, kind, projectName, session, readStored],
+    [fs, kind, projectName, session, readStored, readOnly],
   )
 
   return { settings, loaded, load, update }

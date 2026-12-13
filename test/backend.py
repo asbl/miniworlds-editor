@@ -265,6 +265,12 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
                 check('newer server is never silently overwritten', eventually(lambda: 'Neuerer Serverstand' in page.locator('.backend-panel').inner_text(), 15000) and 'other tab' in saved_source())
                 # Device switch: the other device's save is offered at once; choosing it keeps the local draft as its own project.
                 check('conflict is explained in a dialog', eventually(lambda: page.get_by_role('heading', name='Auf einem anderen Gerät wurde weitergearbeitet').count() == 1, 15000))
+                diff = page.locator('.conflict-dialog .history-diff')
+                page.locator('.conflict-dialog .history-file').filter(has_text='main.py').click()
+                check('comparison shows draft and remote text', 'my conflicting draft' in diff.inner_text() and 'other tab' in diff.inner_text())
+                page.keyboard.press('Escape')
+                check('cancelling preserves both versions', 'other tab' in saved_source() and 'my conflicting draft' in page.locator('.cm-content').inner_text())
+                page.get_by_role('button', name='Stände vergleichen').click()
                 page.get_by_label('Stand vom anderen Gerät übernehmen').check()
                 page.locator('dialog[open] button.primary').click()
                 check('the other device version is loaded', eventually(lambda: 'other tab' in page.locator('.cm-content').inner_text(), 15000))

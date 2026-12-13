@@ -177,6 +177,10 @@ async function loadNativeDependencies(py: Pyodide) {
 async function boot(message: Extract<ToWorker, { type: 'boot' }>): Promise<string> {
   const { canvas, pyodideBase, miniworlds, packages } = message
   inputBase = message.inputBase
+  if (scope.name === 'mw-offline-check') {
+    const response = await fetch(new URL('../__mw_check__', inputBase!), { cache: 'no-store' })
+    if (await response.text() !== 'cache-only') throw new Error('Offline check unavailable')
+  }
   scope.__canvas = canvas
   // SDL treats the canvas like an HTMLCanvasElement: give the OffscreenCanvas the bits it touches.
   Object.assign(canvas, { style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: canvas.width, height: canvas.height }), focus: () => {} })

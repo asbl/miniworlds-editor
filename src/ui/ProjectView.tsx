@@ -56,11 +56,12 @@ import { useAnchorIndex, useApiIndex } from '../api/useApi'
 import { classAtLine, type ModelClass } from '../uml/model'
 import { matchesHandler } from '../events/events'
 import { askEvent } from '../events/reactDialog'
-import { infoDialog } from './dialogs'
+import { confirmDialog, infoDialog } from './dialogs'
 import { reportError } from './project/reportError'
 import { automaticStartFile } from './pickEntry'
 
 interface Props {
+  serverStatus?: string
   pythonSettingsOpen?: boolean
   onClosePythonSettings?: () => void
   workspace: Workspace
@@ -87,7 +88,7 @@ interface Props {
 /** Working together: a safe state every minute, so that what somebody deletes by mistake is not older than that. */
 const COLLAB_HISTORY_MS = 60 * 1000
 
-export function ProjectView({ workspace, projectName, runner, catalog, language, registerFlush, registerProgram, onBackup, pythonSettingsOpen, onClosePythonSettings, embedded = false, collab = null }: Props) {
+export function ProjectView({ workspace, projectName, runner, catalog, language, registerFlush, registerProgram, onBackup, pythonSettingsOpen, onClosePythonSettings, embedded = false, collab = null, serverStatus }: Props) {
   const lang = useLang()
   const { fs } = workspace
   const [entries, setEntries] = useState<FileEntry[]>([])
@@ -143,7 +144,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
 
   const historyApi = useHistory(workspace, fs, session, collab ? COLLAB_HISTORY_MS : undefined)
   const { settings, loaded: settingsLoaded, load: loadSettingsNow, update: updateSettings } = useSettings(
-    fs, kind, projectName, session, entries, state.dirty.has(MANIFEST_FILE),
+    fs, kind, projectName, session, entries, state.dirty.has(MANIFEST_FILE), workspace.readOnly,
   )
   const startFile = settingsLoaded ? automaticStartFile(entries.filter((entry) => entry.kind === 'file').map((entry) => entry.path), settings.entry) : null
   const canSetStartFile = settingsLoaded && !workspace.readOnly && !collab?.readOnly && !collabInfo?.locked
@@ -173,7 +174,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
       return snapshot ? () => restoreWorkedRef.current(snapshot) : null
     },
   })
-  const metaApi = useMiniworldsMeta(fs, refresh)
+  const metaApi = useMiniworldsMeta(fs, refresh, workspace.readOnly)
   metaFlush.current = metaApi.flush
   const gf = useMiniworlds(runner, metaApi)
   const sessionRef = useRef<typeof session>(null)
@@ -396,7 +397,8 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
     }
   }
 
-  const memoryOnly = workspace.kind === 'memory' && !embedded
+  const memoryOnly = workspace.kind === 'memory' && !embedded && !serverStatus
+  const conflict = session?.conflicts.values().next().value
   const showSplitters = !narrow
 
   return (
@@ -429,10 +431,14 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
     >
       {state.failed.size > 0 && (
         <div class="notice error" role="alert">
-          <span>{t('save.failed', { files: [...state.failed].join(', ') })}</span>
-          <button type="button" class="primary" onClick={() => void session?.retryAll()}>
+          <span>{conflict ? t('save.conflict', { file: conflict }) : t('save.failed', { files: [...state.failed].join(', ') })}</span>
+          {conflict ? <button type="button" onClick={async () => {
+            if (await confirmDialog(t('save.loadDisk'), t('save.discardDraft', { file: conflict }), false)) {
+              await session?.discardConflict(conflict).catch(reportError)
+            }
+          }}>{t('save.loadDisk')}</button> : <button type="button" class="primary" onClick={() => void session?.retryAll()}>
             {t('save.retry')}
-          </button>
+          </button>}
           {onBackup && (
             <button type="button" onClick={() => void onBackup(session?.pendingTexts() ?? {})}>
               {t('save.backup')}
@@ -563,6 +569,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
         />
         {showSplitters && <Splitter panel="sidebar" value={panels.current('sidebar')} onResize={(px) => panels.resize('sidebar', px)} onReset={() => panels.reset('sidebar')} />}
         <EditorPane
+          savedLabel={serverStatus ?? t(workspace.readOnly ? 'status.readOnly' : memoryOnly ? 'status.temporary' : 'status.saved')}
           fs={fs}
           session={session}
           state={state}

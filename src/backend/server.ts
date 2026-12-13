@@ -1,8 +1,9 @@
 import { hashText } from '../history/history'
 import { isTextPath } from '../project/search'
 import type { Fs } from '../workspace'
-import { decode, encode } from './client'
-import type { BackendConnection } from './projects'
+import { exclusiveFs } from '../workspace/locked'
+import { decode, encode, type RemoteProject } from './client'
+import { remoteFiles, type BackendConnection } from './projects'
 
 export interface ServerCommit { hash: string; date: string; message: string }
 export interface ShareState { status: 'pending' | 'approved' | 'rejected' | 'revoked' | null; slug: string | null; declaration_text: string }
@@ -37,9 +38,22 @@ export async function serverVersion(connection: BackendConnection, hash: string,
     old['main.py'] = save.source
     if (save.db) old['save.db'] = describe('save.db', decode(save.db))
   }
-  const current: Record<string, string> = {}
-  for (const entry of await local.list()) if (entry.kind === 'file') current[entry.path] = describe(entry.path, await local.readBytes(entry.path))
-  return { old, current }
+  return { old, current: await localFiles(local) }
+}
+
+async function localFiles(local: Fs) {
+  return exclusiveFs(local, async files => {
+    const current: Record<string, string> = Object.create(null)
+    for (const entry of await files.list()) if (entry.kind === 'file') current[entry.path] = describe(entry.path, await files.readBytes(entry.path))
+    return current
+  })
+}
+
+export async function conflictPreview(connection: BackendConnection) {
+  const project = await connection.client.json<RemoteProject>('/api/play/project')
+  const files = await remoteFiles(project, connection.client)
+  const old = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, describe(path, bytes)]))
+  return { revision: project.revision, old, current: await localFiles(connection.local.fs) }
 }
 
 /** The server replaces its project with the old version; reopening the project then loads it. Needs a saved project. */
