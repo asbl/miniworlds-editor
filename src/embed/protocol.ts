@@ -18,7 +18,8 @@ import { normalizePath } from '../workspace/types'
  *   submit       { files }                     the person pressed "Hand in" (only with `?submit=1`): all project files
  *   change       { paths }                     these files changed (a hint, not the content: fetch with `get-files`; the editor
  *                                              has not necessarily saved the last keystrokes yet, `get-files` does that first)
- *   console      { lines }                     the program's output as it comes; the kinds are the editor's own
+ *   console      { lines }                     the program's output as it comes; the kinds are the editor's own;
+ *                                              a line the program repeated carries `repeat` (counted when sent)
  *   run-started  { id? }                       the program runs (not sent when it could not start)
  *   run-finished { id?, status, error?, ms }   how it ended: `ok`, `error` (traceback in `error`), `stopped`, or
  *                                              `notstarted` (nothing ran, `error` says why)
@@ -32,6 +33,11 @@ export type FileContent = string | { base64: string }
 export interface ConsoleEntry {
   kind: ConsoleLine['kind']
   text: string
+  /**
+   * The program printed this exact line `repeat` times in a row: the editor counts it on one entry instead of
+   * flooding the page. Counted when the entry is sent; later repeats of an already sent line are not sent again.
+   */
+  repeat?: number
 }
 
 export type RunStatus = 'ok' | 'error' | 'stopped' | 'notstarted'

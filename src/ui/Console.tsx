@@ -103,6 +103,7 @@ export function Console({
                   )}
                 </div>
               ))}
+              {!!line.count && line.count > 1 && <span class="line-count">{t('console.repeat', { n: line.count })}</span>}
               {href && (
                 <a class="line-manual" href={href} target="_blank" rel="noreferrer" title={t('run.hintManualTitle')}>
                   {t('run.hintManual')}

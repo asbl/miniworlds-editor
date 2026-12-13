@@ -9,7 +9,7 @@ export const tipsDe = {
   'idea.image': 'Gib {cls} ein Aussehen (ein Bild statt der Standardform).',
   'idea.touch': 'Lass {a} und {b} aufeinander reagieren, wenn sie sich berühren.',
   'idea.touch.object': 'Lass {receiver} reagieren, wenn es {target} berührt.',
-  'tip.sensor.1': 'Wähle bei {receiver} „Reagieren auf …“, dann das Sensor-Ereignis und das Ziel {target}.',
+  'tip.sensor.1': 'Wähle bei {receiver} „Ereignis hinzufügen …“, dann das Sensor-Ereignis und das Ziel {target}.',
   'tip.sensor.2': 'Registriere eine Funktion mit @{receiver}.register_sensor({target}). Sie erhält self und das berührte Objekt.',
   'idea.text': 'Zeige einen Punktestand oder eine Meldung als Text in der Welt.',
   'idea.remove': 'Lass eine Figur verschwinden, zum Beispiel wenn sie eingesammelt wurde.',

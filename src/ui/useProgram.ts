@@ -172,7 +172,10 @@ export function useProgram({ runner, catalog, fs, session, host, settings, setti
         const location = errorLocation(result.error)
         const note = errorNote(result.error)
         const restore = await restorePoint?.()
-        if (location) await jumpTo(location, note && restore ? { ...note, restore } : note)
+        const full = note && restore ? { ...note, restore } : note
+        if (location) await jumpTo(location, full)
+        // a traceback without a /project/ frame has no line to jump to: the card still appears, at the top of the shown file
+        else if (full) host.current?.markNote(full)
         return { status: 'error', error: result.error }
       }
       // a stopped run had no error: the state ran until the stop, so it counts as one that worked

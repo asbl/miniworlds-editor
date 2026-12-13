@@ -422,7 +422,7 @@ Sieben Neuerungen, alle ohne neue Dauer-Schaltflächen: ein Menüpunkt, ein Reit
 - **Fehler in Klartext** (`src/runtime/explain.ts`, nach dem Merge mit `hints.ts` aus `main`): `explain.ts` antwortet zuerst (kennt `classes/`, fehlendes `self`, Schlüsselwort-Argumente, zirkuläre Importe, unpassende Klammern …), die Regeltabelle in `hints.ts` ergänzt den Rest (Entpacken, Elementzuweisung, EOFError …); die Konsolenzeile heißt `hint` („Tipp: …“). Liest nur die letzte Zeile des Tracebacks (Python 3.13 liefert „Did you mean“ gleich mit) und erklärt ca. 35 häufige Fälle (NameError, AttributeError/None, fehlendes `self`, Argumente, Typen, Einrückung, Doppelpunkt, Klammern, Importe/`classes/`, Dateien/Bilder, Rekursion …) auf Deutsch und Englisch. Unbekannte Fehler bekommen nichts.
 - **Hilfslinien** im Menü ⤢ („Ansicht“): Koordinaten und Raster (mit Mausposition in der Kopfzeile), Blickrichtungen, Umrandungen der Figuren. Eine Zeichenfläche über der Welt (`GuidesOverlay`), nur im Panel; die Wahl bleibt im Browser. Die Figurenliste holt der Controller nur, solange Richtungen oder Umrandungen an sind.
 - **Live-Inspektor** (`Inspector`): Figur anklicken (pausiert) → unter der Welt erscheinen Position, Richtung und eigene Attribute und aktualisieren sich weiter, auch während die Welt läuft. Ersetzt den Dialog „Inspizieren“. Nebenbei: Ein Tipp, der losgelassen wird, bevor `pick` antwortet, hinterlässt keinen hängenden Zieh-Zustand mehr; das Welt-Panel schrumpft die Welt nicht mehr, wenn unten etwas dazukommt.
-- **Bausteine** (`src/blocks`): Menü „＋ Baustein“ in der Dateileiste (nur bei `.py`), 19 Stücke in fünf Gruppen. Anweisungen kommen an den Cursor, Methoden ans Ende der Klasse, nötige Importe (`random`) oben; Tab springt durch die Felder (CodeMirror-Snippets). Alle Stücke wurden gegen miniworlds ausgeführt.
+- **Bausteine** (`src/blocks`): Menü „＋ Baustein“ in der Dateileiste (nur bei `.py`) und die Übersicht im Seitenleisten-Reiter „Bausteine“, 19 Stücke in fünf Gruppen. Die Übersicht ist durchsuchbar (Etikett, Erklärung, Code, Gruppe), zeigt zu jedem Stück die Codezeile, die es einsetzt, und was ihm an der Cursorstelle fehlt („Nur in einer Methode mit self“, „Braucht ein benanntes Objekt oder eine Klasse“); ein Klick öffnet Erklärung und Code, „Einfügen“ setzt ihn. Anweisungen kommen an den Cursor, Methoden ans Ende der Klasse, nötige Importe (`random`) oben; Tab springt durch die Felder (CodeMirror-Snippets). Gibt es nur ein benanntes Objekt, hängt die Methode ohne Rückfrage daran. Alle Stücke wurden gegen miniworlds ausgeführt.
 - **Aufgaben mit Selbstprüfung** (`src/tasks`): Eine Aufgabe kann eine Prüfung tragen (`actors`, `gone`, `fewer`, `moved`, `selected`, `called`, `frames`, `output`, `class`, `method`, `image`, `changed`, `all`), als Daten in `scenario.*.json` bzw. `miniworlds.json`. Der Controller sammelt Fakten über die laufende Welt (`FactTracker`); eine erfüllte Aufgabe wird abgehakt (✦ kennzeichnet geprüfte Aufgaben). Nie automatisch zurückgenommen; wer von Hand abhakt-entfernt, wird in dieser Sitzung nicht wieder abgehakt. `changed` vergleicht mit dem Hash der Vorlagendatei.
 - **Bibliothek und Zeichnen**: 27 selbst gezeichnete Bilder in vier Reitern (Figuren, Tiere, Dinge, Hintergründe), alle im Code gezeichnet (`imageLibrary.ts`: eigenes Werk, MIT). Hintergründe lassen sich für die Welt-Klasse setzen („Hintergrund festlegen“). Kleine Zeichenfläche (16×16 oder 32×32, 16 Farben, Stift/Radierer/Füllen/Rückgängig). Welt-Klassen bekommen `self.add_background("…")`.
 - **Teilen als Link** (`src/share`, `src/play`): Projektmenü → „Teilen als Link …“. Das Projekt steckt komprimiert im Teil nach `#` (geht nie an einen Server; nichts wird gespeichert), plus QR-Code (bis 1200 Zeichen). Öffnen zeigt die Spielseite (`PlayApp`): nur Welt, Neustart, „Im Editor öffnen“ (eigene Kopie), auf Touch-Geräten ein Steuerkreuz mit Aktionstaste.
@@ -570,3 +570,39 @@ Plan und Begründung: `docs/klassen-split.md`.
   Startdatei-Wahl mit Dialog ([pickEntry.test.ts](src/ui/pickEntry.test.ts)), Python-String-Literale für
   Dekorator-Argumente ([pythonString.test.ts](src/uml/pythonString.test.ts)) und die Bildbibliothek als Daten
   (eindeutige Ids, Kategorie, Beschriftung in beiden Sprachen, `sizeOf`, `mimeOf`).
+
+### Konto-Menü oben rechts, Nur-Lese-Cursor im Relay, Nachprüfung Bildauswahl (2026-12-13)
+
+- **Konto-Menü:** rechts in der Kopfleiste ein eigener Knopf (👤 „Konto“, direkt vor den Einstellungen), der alles
+  bündelt, was man oben rechts erwartet: als Überschrift, wo das Projekt liegt (Server-Projekttitel bzw. „Lokal auf diesem
+  Gerät“), darunter der Speicherstatus (Server-Sync-Status bzw. „Änderungen werden automatisch gespeichert.“), dann
+  **Jetzt speichern** (flush + Server-Sync; der Knopf zeigt danach kurz „✓ Gespeichert“ bzw. „⚠ Speichern fehlgeschlagen“),
+  **ZIP herunterladen** sowie — je nach Backend — **Abmelden** oder **Projekt mit Code öffnen**. Die bisherigen einzelnen
+  Knöpfe „ZIP herunterladen“ und „Abmelden“ in der Kopfleiste entfielen (ihr Inhalt ist ins Menü gewandert); auf schmalen
+  Schirmen bleibt der Knopf als Icon sichtbar. `renderHeader` reicht dem Backend-Panel keine Knopf-Node mehr, sondern
+  Menü-Items ([BackendPanel.tsx](src/backend/BackendPanel.tsx)); die Sync-Statustexte liegen jetzt an einer Stelle in
+  [statusLabels.ts](src/backend/statusLabels.ts). Neue i18n-Schlüssel `account.*` in de/en.
+  Browsertests: `test/welcome.py` prüft das Menü (Sichtbarkeit, Speicherhinweis, Speichern-Quittung am Knopf, ZIP-Download,
+  Icon-only mobil), `test/backend.py` meldet über das Konto-Menü ab. Audit siehe
+  [audit/konto-2026-12-13/](audit/konto-2026-12-13/report.md) (ein P2 während des Audits gefunden und behoben: das Status-Abo
+  darf nicht `revision` erhöhen, das ist der ProjectView-Key).
+- **Relay:** ein Nur-Lese-Teilnehmer sendet seinen Cursor nicht mehr an den Raum (`setFocus` bricht bei `readOnly` ab,
+  [collab.ts](src/collab/collab.ts)); Konsolenzeilen waren schon ausgeschlossen. Test in
+  [collab.test.ts](src/collab/collab.test.ts) („does not broadcast the cursor of a watcher“).
+- **Nachprüfung Bildauswahl:** die vier Befunde aus [audit/bildauswahl-2026-12-12/nachpruefung.md](audit/bildauswahl-2026-12-12/nachpruefung.md)
+  (0-Byte-Datei bei erneutem Bibliotheksabruf, leere Datei nach Abbruch, JPEG mit PNG-Daten überschrieben, wacklige
+  Wartepunkte in `test/images.py`) sind bereits in `a823450` (PR #23) behoben — Code und Regressionstests in
+  `test/images.py` gegen HEAD geprüft.
+
+### Konsolen-Zeilen zusammenfassen, Fehlerkarte ohne Projekt-Frame (2026-12-13)
+
+- **Konsole:** Druckt ein Programm dieselbe Zeile wiederholt (z. B. derselbe Fehler in einem Event-Handler), zählt der
+  Runner sie auf der bestehenden Zeile (`ConsoleLine.count`) statt die Konsole zu füllen — die Konsole zeigt „× n“
+  ([runner.ts](src/runtime/runner.ts), [Console.tsx](src/ui/Console.tsx)). Protokollentscheidung fürs Embed: Der Eintrag
+  trägt optional `repeat` (beim Senden gezählt; bereits gesendete Zeilen werden nicht erneut geschickt — die Seite wird
+  nicht geflutet und merkt nichts von nachträglichen Änderungen), siehe [protocol.ts](src/embed/protocol.ts) und
+  [docs/embed.md](docs/embed.md). Tests in `runner.test.ts` und `run.test.ts`.
+- **Fehlerkarte ohne `/project/`-Frame:** Endet ein Traceback nicht in Projektcode, erscheint die Fehlerkarte jetzt trotzdem —
+  oben im angezeigten Editorfenster ohne Zeilenmarkierung (`markNote`, `line: 0` in [editorHost.ts](src/ui/editorHost.ts),
+  Aufruf in [useProgram.ts](src/ui/useProgram.ts)); die Konsole behält den Traceback mit Handbuch-Link. Behebt den P3 aus dem
+  Gesamt-Audit 2026-12-06. Bestehende Fehlerkarten-Prüfungen (`test/help.py`, `test/layout.py`) laufen weiter grün.

@@ -44,15 +44,17 @@ export const engineEn: Record<keyof typeof engineDe, string> = {
 
   // ---- event assistant (src/events) ----
   'uml.actions.react': 'Add event …',
-  'uml.actions.costumes': 'Change costume …',
+  'uml.actions.costumes': 'Edit costumes …',
   'uml.actions.place': '+ Add {name}',
   'uml.actions.placeHint': 'Then click into the world. Shift places several, Esc cancels.',
-  'uml.menu.react': 'React to …',
   'eventgroup.key': 'Keyboard',
   'eventgroup.mouse': 'Mouse',
   'eventgroup.sense': "Collisions and world edges",
   'eventgroup.time': 'Time',
-  'event.title': '{name}: React to …',
+  'event.title': '{name}: Add event …',
+  'event.forClass': 'For all actors of class {name}.',
+  'event.forObject': 'Only for {name}.',
+  'event.forWorld': 'For the class {name}.',
   'event.intro': 'Choose when the method is called. It is added at the end of the class.',
   'event.which': 'Event',
   'event.next': 'Next',
@@ -86,8 +88,8 @@ export const engineEn: Record<keyof typeof engineDe, string> = {
   'event.message': 'A message arrives',
 
   // ---- costumes and animation (src/ui/CostumeDialog.tsx) ----
-  'uml.menu.costumes': 'Appearance …',
-  'costume.title': '{name}: Appearance',
+  'uml.menu.costumes': 'Edit costumes …',
+  'costume.title': '{name}: Costumes',
   'costume.preview': 'Preview',
   'costume.picture': 'Costume picture',
   'costume.replace': 'Change',

@@ -12,6 +12,8 @@ export interface ConsoleLine {
   text: string
   /** For a hint: the manual topic that explains this error, if the manual has one. */
   topic?: string
+  /** How often this exact line followed itself directly (a loop that prints the same thing); shown as one line with a count. */
+  count?: number
 }
 
 /** What the runtime needs from a worker: a real `Worker` in the browser, a fake in tests. */
@@ -137,7 +139,11 @@ export class Runner<C extends CanvasLike = HTMLCanvasElement> {
   }
 
   private log(kind: ConsoleLine['kind'], text: string, topic?: string): void {
-    const lines = [...this.state.lines, { id: this.nextLine++, kind, text, topic }]
+    // a program that prints the same line in a loop must not flood the console: count it on the line before
+    const last = this.state.lines.at(-1)
+    const lines = last && last.kind === kind && last.text === text && last.topic === topic
+      ? [...this.state.lines.slice(0, -1), { ...last, count: (last.count ?? 1) + 1 }]
+      : [...this.state.lines, { id: this.nextLine++, kind, text, topic }]
     this.set({ lines: lines.length > MAX_LINES ? lines.slice(-MAX_LINES) : lines })
   }
 

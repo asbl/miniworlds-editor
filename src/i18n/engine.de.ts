@@ -43,15 +43,17 @@ export const engineDe = {
 
   // ---- event assistant (src/events) ----
   'uml.actions.react': 'Ereignis hinzufügen …',
-  'uml.actions.costumes': 'Kostüm ändern …',
+  'uml.actions.costumes': 'Kostüme bearbeiten …',
   'uml.actions.place': '+ {name} setzen',
   'uml.actions.placeHint': 'Danach in die Welt klicken. Shift setzt mehrere, Esc bricht ab.',
-  'uml.menu.react': 'Reagieren auf …',
   'eventgroup.key': 'Tastatur',
   'eventgroup.mouse': 'Maus',
   'eventgroup.sense': "Berührungen und Weltrand",
   'eventgroup.time': 'Zeit',
-  'event.title': '{name}: Reagieren auf …',
+  'event.title': '{name}: Ereignis hinzufügen …',
+  'event.forClass': 'Für alle Figuren der Klasse {name}.',
+  'event.forObject': 'Nur für {name}.',
+  'event.forWorld': 'Für die Klasse {name}.',
   'event.intro': 'Wähle, wann die Methode aufgerufen werden soll. Sie wird am Ende der Klasse angelegt.',
   'event.which': 'Ereignis',
   'event.next': 'Weiter',
@@ -85,8 +87,8 @@ export const engineDe = {
   'event.message': 'Nachricht kommt an',
 
   // ---- costumes and animation (src/ui/CostumeDialog.tsx) ----
-  'uml.menu.costumes': 'Aussehen …',
-  'costume.title': '{name}: Aussehen',
+  'uml.menu.costumes': 'Kostüme bearbeiten …',
+  'costume.title': '{name}: Kostüme',
   'costume.preview': 'Vorschau',
   'costume.picture': 'Kostümbild',
   'costume.replace': 'Ändern',

@@ -2,13 +2,16 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useLang } from '../i18n'
 import { confirmDialog, infoDialog, openDialog } from '../ui/dialogs'
+import type { MenuItem } from '../ui/Menu'
 import { BackendProjects, type BackendConnection } from './projects'
 import type { Task } from './client'
 import { ServerActions } from './ServerActions'
+import { statusLabels } from './statusLabels'
 import './backend.css'
 
 interface Props {
-  renderHeader: (signOutButton: ComponentChildren) => ComponentChildren
+  /** Extra items for the account menu in the top bar (the sign-out, while a server project is open). */
+  renderHeader: (accountItems: MenuItem[]) => ComponentChildren
   idleMinutes: number
   dialog: 'claim' | 'password' | null
   onDialogChange: (dialog: 'claim' | 'password' | null) => void
@@ -151,13 +154,7 @@ export function BackendPanel({ renderHeader, idleMinutes, dialog, onDialogChange
     void tick()
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', visible); events.forEach(e => window.removeEventListener(e, active, { capture: true })) }
   }, [connection])
-  const labels = {
-    saved: tr('Auf dem Server gespeichert', 'Saved on the server'), pending: tr('Änderungen noch lokal', 'Changes still local'),
-    saving: tr('Wird gespeichert…', 'Saving…'), offline: tr('Speichern fehlgeschlagen · Entwurf bleibt lokal', 'Save failed · draft kept locally'),
-    conflict: tr('Neuerer Serverstand · Entwurf bleibt lokal', 'Newer server version · draft kept locally'),
-    login: tr('Bitte erneut mit Code anmelden · Entwurf bleibt lokal', 'Sign in with your code again · draft kept locally'),
-    readonly: tr('Schreibgeschützt', 'Read only'),
-  }
+  const labels = statusLabels(lang)
   async function perform(action: () => Promise<void>) {
     if (busy) return
     setBusy(true); setError('')
@@ -169,15 +166,18 @@ export function BackendPanel({ renderHeader, idleMinutes, dialog, onDialogChange
     if (!connection) return
     await connection.answer(task.assignment_id, id, checked)
   }
-  const signOutButton = connection && (
-    <button class="sign-out-button" disabled={busy} type="button" onClick={() => void perform(async () => {
+  // the sign-out lives in the account menu of the top bar (App), next to saving and backup
+  const accountItems: MenuItem[] = connection ? [{
+    label: tr('Abmelden', 'Sign out'),
+    divider: true,
+    onSelect: () => void perform(async () => {
       await flush()
       await connection.sync()
       if (connection.dirty && !await confirmDialog(tr('Abmelden?', 'Sign out?'), tr('Es gibt ungespeicherte Änderungen. Lade vorher eine Sicherung herunter. Lokalen Entwurf trotzdem entfernen und abmelden?', 'There are unsaved changes. Download a backup first. Remove the local draft and sign out anyway?'))) return
       await manager.logout(connection)
       await onLogout()
-    })}>{tr('Abmelden', 'Sign out')}</button>
-  )
+    }),
+  }] : []
   const panel = <section class="backend-panel" aria-label={tr('Projektzugang', 'Project access')}>
     {connection && <div class="notice">
         <span role="status">{connection.project.title} · {labels[connection.status]}</span>
@@ -277,7 +277,7 @@ export function BackendPanel({ renderHeader, idleMinutes, dialog, onDialogChange
     </dialog>}
   </section>
   return <>
-    {renderHeader(signOutButton)}
+    {renderHeader(accountItems)}
     {panel}
   </>
 }

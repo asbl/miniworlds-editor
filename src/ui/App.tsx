@@ -20,7 +20,7 @@ import { dragHasFiles, droppedFolders, fromFileList } from '../project/folder'
 import { createFromTemplate, TEMPLATES } from '../templates'
 import { loadPreferences, savePreferences, type Preferences, usePreferences } from './preferences'
 import { LoadingBanner } from './LoadingBanner'
-import { Menu } from './Menu'
+import { Menu, type MenuItem } from './Menu'
 import { GitDialog } from './GitDialog'
 import type { GitOperationOptions } from '../git/network'
 import type { Connection, Credentials } from '../git/repository'
@@ -31,6 +31,7 @@ import { ProjectView } from './ProjectView'
 import { ProjectTabs } from './projectTabs'
 import { ltiAssertion, withoutLti } from '../backend/lti'
 import { BackendProjects, type BackendConnection } from '../backend/projects'
+import { statusLabels } from '../backend/statusLabels'
 import { collectOfferPayload, openOfferPopup, respondToOfferPopup } from '../backend/offer'
 import { BackendPanel } from '../backend/BackendPanel'
 import type { Collab } from '../collab/collab'
@@ -190,6 +191,27 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     // The browser does not report whether the download was saved or cancelled.
     setBackupNote(null)
   }
+
+  /** What "Jetzt speichern" in the account menu shows on the button for a moment (saving is automatic, but visible on request). */
+  const [saveNote, setSaveNote] = useState<'saving' | 'saved' | 'failed' | null>(null)
+  const saveNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  async function saveNow() {
+    if (saveNote === 'saving') return
+    setSaveNote('saving')
+    try {
+      await flush.current?.()
+      await backendConnection?.sync()
+      setSaveNote(backendConnection && backendConnection.status !== 'saved' ? 'failed' : 'saved')
+    } catch {
+      setSaveNote('failed')
+    }
+    if (saveNoteTimer.current) clearTimeout(saveNoteTimer.current)
+    saveNoteTimer.current = setTimeout(() => setSaveNote(null), 2500)
+  }
+  // the account menu shows the server status; it changes without App re-rendering (the panel subscribes already).
+  // A dedicated tick: `revision` is the ProjectView key and must not remount the editor on every sync.
+  const [, setConnTick] = useState(0)
+  useEffect(() => backendConnection?.subscribe(() => setConnTick((n) => n + 1)), [backendConnection])
 
   async function emergencyBackup(project: string, pending: Record<string, string>) {
     try {
@@ -703,6 +725,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           options: [
             { value: 'classes', label: t('prefs.sidebar.classes') },
             { value: 'files', label: t('prefs.sidebar.files') },
+            { value: 'blocks', label: t('prefs.sidebar.blocks') },
           ],
         },
         { kind: 'checkbox', key: 'git', label: t('git.enable'), initial: current.git === true },
@@ -714,7 +737,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     }
   }
 
-  const renderHeader = (signOutButton: ComponentChildren) => (
+  const renderHeader = (accountExtra: MenuItem[]) => (
     <header class="topbar">
       <h1 class="brand">{t('app.title')}</h1>
       {name && <Menu label={`${t('project.menu')}: ${name} ▾`} items={projectItems} />}
@@ -734,11 +757,25 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
         </button>
       )}
       {name && (
-        <button type="button" class="backup-button" title={t('backup.title')} onClick={guarded(backup)}>
-          {t('backup.button')}
-        </button>
+        <div class="account-menu">
+          <Menu
+            align="right"
+            title={t('account.title')}
+            label={<>
+              <span aria-hidden="true">{saveNote === 'saved' ? '✓' : saveNote === 'failed' ? '⚠' : '👤'}</span>
+              <span class="btn-text">{saveNote === 'saved' ? t('status.saved') : saveNote === 'saving' ? t('status.saving') : saveNote === 'failed' ? t('account.saveFailed') : t('account.button')}</span>
+            </>}
+            items={[
+              { label: backendConnection ? backendConnection.project.title : t('account.local'), heading: true, onSelect: () => {} },
+              { label: backendConnection ? statusLabels(getLang())[backendConnection.status] : t('account.autosave'), disabled: true, onSelect: () => {} },
+              { label: t('account.saveNow'), disabled: workspace?.readOnly === true, onSelect: () => void saveNow() },
+              { label: t('backup.button'), title: t('backup.title'), divider: true, onSelect: guarded(backup) },
+              ...accountExtra,
+              ...(backend && !backendConnection ? [{ label: t('project.openWithCode'), divider: true, onSelect: () => setBackendDialog('claim') }] : []),
+            ]}
+          />
+        </div>
       )}
-      {signOutButton}
       <button type="button" class="settings-button" title={t('prefs.button')} aria-label={t('prefs.button')} onClick={() => void openPreferences()}>
         <span aria-hidden="true">⚙</span> {t('prefs.button')}
       </button>
@@ -783,7 +820,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           await createStarterProject(store, starter, 'project', await newestVersion())
           await show(starter)
         }
-      }} /> : renderHeader(null)}
+      }} /> : renderHeader([])}
       {(() => {
         // Several notices can be true at once (backup, update, collaboration). Stack only the two
         // most important ones, or a narrow screen loses the editor between them.

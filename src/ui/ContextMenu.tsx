@@ -19,7 +19,8 @@ export function contextMenuButton(show: (point: ContextMenuPoint) => void): Pick
     'aria-haspopup': 'menu',
     onClick: (event) => open(event.currentTarget),
     onKeyDown: (event) => {
-      if (event.key !== 'ArrowDown') return
+      // ArrowDown follows the other menus; Shift+F10 and the menu key are the usual shortcuts here.
+      if (event.key !== 'ArrowDown' && event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
       event.preventDefault()
       event.stopPropagation()
       open(event.currentTarget)

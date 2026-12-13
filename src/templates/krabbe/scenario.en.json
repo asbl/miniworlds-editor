@@ -24,7 +24,7 @@
    }
   },
   {
-   "text": "Click the crab: its properties appear below. Right-click the crab → call fressen(menge). What happens to the attribute gefressen?",
+   "text": "Click the crab to see its properties. Right-click the crab → call fressen(menge). What happens to the attribute gefressen?",
    "check": {
     "type": "called",
     "method": "fressen"

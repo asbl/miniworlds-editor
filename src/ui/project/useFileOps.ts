@@ -109,11 +109,12 @@ export function useFileOps({ fs, session, entries, kind, refresh, metaApi, histo
     }
   }
 
-  async function addFiles(files: FileList | File[]) {
+  async function addFiles(files: FileList | File[], target?: string) {
     try {
       let last: string | null = null
       for (const file of Array.from(files)) {
-        const folder = isImagePath(file.name) ? 'images/' : ''
+        // A drop on a folder stays there; files added elsewhere keep the old image/rule split.
+        const folder = target ? `${target.replace(/^\/+|\/+$/g, '')}/` : isImagePath(file.name) ? 'images/' : ''
         last = await uniquePath(fs, folder + file.name)
         await fs.write(last, new Uint8Array(await file.arrayBuffer()))
         // a dropped-in picture is somebody's picture until the pupil says otherwise when sharing

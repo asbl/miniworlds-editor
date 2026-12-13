@@ -11,25 +11,32 @@ import { SearchPanel } from '../SearchPanel'
 import type { Session } from '../session'
 import type { ComponentChildren } from 'preact'
 
-export type SidebarTab = 'files' | 'search' | 'classes' | 'objects' | 'api' | 'history'
+export type SidebarTab = 'files' | 'search' | 'classes' | 'objects' | 'blocks' | 'api' | 'history'
 
 interface Props {
   tab: SidebarTab
   onTab: (tab: SidebarTab) => void
+  /** Tabs with content right now; the rest hide (see `availableSidebarTabs`). */
+  available: readonly SidebarTab[]
+  onOpenHistory: () => void
   kind: ProjectKind
   entries: FileEntry[]
   session: Session | null
   active: string | null
   startFile: string | null
   onSetStartFile?: (path: string) => void
+  collapsed: ReadonlySet<string>
+  onToggleCollapsed: (path: string) => void
+  onSetCollapsed: (paths: readonly string[]) => void
   dirty: ReadonlySet<string>
   historyApi: ReturnType<typeof useHistory>
   searchSignal: number
   onOpenSearch: () => void
   onOpenFile: (path: string) => void
-  onNewFile: () => void
+  onNewFile: (prefill?: string) => void
   onNewClass: () => void
-  onAddFiles: (files: FileList) => Promise<void>
+  onNewClassHere: () => void
+  onAddFiles: (files: File[] | FileList, folder?: string) => Promise<void>
   onRename: (path: string) => void
   onDelete: (path: string) => void
   onOpenSnapshot: (snapshot: Snapshot) => void
@@ -37,13 +44,16 @@ interface Props {
   onChanged: () => void
   /** The class diagram (it needs much of the project's state, so the parent builds it). */
   classes: ComponentChildren
+  world: ComponentChildren
   /** Objects-first projects: the objects in the source and their registered handlers. */
   objects: ComponentChildren
   /** What the engine offers (the reference); built by the parent, which knows the cursor's class. */
   api: ComponentChildren
+  /** The ready-made code blocks (built by the parent, which knows the file and the cursor). */
+  blocks: ComponentChildren
 }
 
-/** The left column: files, class diagram, reference and search; history opens from the status line. */
+/** The left column: files, class diagram and objects as tabs; the helpers live in the tools menu. */
 export function Sidebar(p: Props) {
   const lang = useLang()
   const upload = useRef<HTMLInputElement>(null)
@@ -58,19 +68,33 @@ export function Sidebar(p: Props) {
     [lang, p.kind, p.session, p.entries],
   )
   const { tab } = p
-  // the tabs of the sidebar, in the order the arrow keys walk them
-  const tabs: Array<{ id: SidebarTab; label: string; title?: string; onSelect?: () => void }> = [
+  type Entry = { id: SidebarTab; label: string; title?: string; tools?: boolean; onSelect?: () => void }
+  const all: Entry[] = [
     { id: 'files', label: t('files.title') },
     { id: 'classes', label: t('uml.title') },
     { id: 'objects', label: t('objects.title') },
-    { id: 'api', label: t('api.title') },
-    { id: 'search', label: t('search.title'), title: 'Ctrl+Shift+F', onSelect: p.onOpenSearch },
+    { id: 'blocks', label: t('blocks.button'), tools: true },
+    { id: 'api', label: t('api.title'), tools: true },
+    { id: 'search', label: t('search.title'), title: 'Ctrl+Shift+F', tools: true, onSelect: p.onOpenSearch },
+    { id: 'history', label: t('history.title'), tools: true, onSelect: p.onOpenHistory },
   ]
-  const choose = (entry: { id: SidebarTab; onSelect?: () => void }) => entry.onSelect?.() ?? p.onTab(entry.id)
-  const keys = (event: KeyboardEvent) => {
+  const shown = all.filter((entry) => p.available.includes(entry.id))
+  // the tabs of the sidebar, in the order the arrow keys walk them
+  const tabs = shown.filter((entry) => !entry.tools)
+  const tabStop = tabs.find((entry) => entry.id === tab) ?? tabs[0]
+  const tools = shown.filter((entry) => entry.tools)
+  const choose = (entry: Entry) => (entry.onSelect ? entry.onSelect() : p.onTab(entry.id))
+  const activeEntry = shown.find((entry) => entry.id === tab)
+  const toolMenu: MenuItem[] = tools.map((entry, index) => ({
+    label: entry.label,
+    title: entry.title,
+    highlighted: tab === entry.id,
+    divider: entry.id === 'search' && index > 0,
+    onSelect: () => choose(entry),
+  }))
+  const keys = (event: KeyboardEvent, at: number) => {
     if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
-    const at = Math.max(0, tabs.findIndex((entry) => entry.id === tab))
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
     const target = tabs[next]
     if (!target) return
@@ -80,39 +104,64 @@ export function Sidebar(p: Props) {
   return (
     <section class={tab === 'classes' || tab === 'objects' ? 'sidebar wide' : 'sidebar'} aria-label={t('a11y.sidebar')}>
       <div class="sidebar-tabs">
-        <div class="tab-list" role="tablist" aria-label={t('a11y.sidebar')} onKeyDown={keys}>
-          {tabs.map((entry) => (
+        <div class="tab-list" role="tablist" aria-label={t('a11y.sidebar')}>
+          {tabs.map((entry, index) => (
             <button
+              key={entry.id}
               type="button"
               role="tab"
               id={`sidebar-tab-${entry.id}`}
               aria-selected={tab === entry.id}
               aria-controls="sidebar-panel"
-              tabIndex={tab === entry.id ? 0 : -1}
+              tabIndex={entry === tabStop ? 0 : -1}
               title={entry.title}
+              onKeyDown={(event) => keys(event, index)}
               onClick={() => choose(entry)}
             >
               {entry.label}
             </button>
           ))}
         </div>
-        {tab === 'files' && <Menu label={`${t('files.add')} ▾`} items={addMenu} align="right" />}
+        {tab === 'files' && (
+          <Menu
+            label={<><span aria-hidden="true">+</span><span class="sr-only">{t('files.add')}</span></>}
+            title={t('files.add')}
+            items={addMenu}
+            align="right"
+          />
+        )}
+        <Menu
+          label={<><span aria-hidden="true">⋯</span><span class="sr-only">{t('sidebar.tools')}</span></>}
+          title={t('sidebar.tools')}
+          items={toolMenu}
+          align="right"
+        />
       </div>
       {p.kind === 'legacy' && <p class="badge">{t('project.legacyBadge')}</p>}
       <div
         role="tabpanel"
         id="sidebar-panel"
         class="sidebar-panel"
-        aria-labelledby={tab === 'history' ? undefined : `sidebar-tab-${tab}`}
-        aria-label={tab === 'history' ? t('history.title') : undefined}
+        aria-labelledby={activeEntry && !activeEntry.tools ? `sidebar-tab-${tab}` : undefined}
+        aria-label={activeEntry?.tools ? activeEntry.label : undefined}
         tabIndex={-1}
       >
+      {(tab === 'classes' || tab === 'objects') && p.world}
       {tab === 'classes' ? (
         p.classes
       ) : tab === 'objects' ? (
         p.objects
       ) : tab === 'files' ? (
-        <FileTree entries={p.entries} active={p.active} dirty={p.dirty} startFile={p.startFile} onOpen={p.onOpenFile} onSetStartFile={p.onSetStartFile} onRename={p.onRename} onDelete={p.onDelete} />
+        <FileTree
+          entries={p.entries} active={p.active} dirty={p.dirty} startFile={p.startFile}
+          collapsed={p.collapsed} onToggle={p.onToggleCollapsed} onSetCollapsed={p.onSetCollapsed}
+          onOpen={p.onOpenFile} onSetStartFile={p.onSetStartFile}
+          onNewFile={p.onNewFile} onNewClassHere={p.onNewClassHere}
+          onDropFiles={(files, folder) => void p.onAddFiles(files, folder)}
+          onRename={p.onRename} onDelete={p.onDelete}
+        />
+      ) : tab === 'blocks' ? (
+        p.blocks
       ) : tab === 'api' ? (
         p.api
       ) : tab === 'history' ? (

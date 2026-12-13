@@ -129,11 +129,11 @@ with sync_playwright() as p:
 
     # --- the class diagram keeps its settings while another sidebar tab is shown
     page.get_by_role("tab", name="Klassen").click()
-    details = page.get_by_label("Details", exact=False).first
+    details = page.get_by_label("Attribute und Methoden", exact=False).first
     details.uncheck()
     page.get_by_role("tab", name="Dateien").click()
     page.get_by_role("tab", name="Klassen").click()
-    check("the diagram's details choice survives a tab switch", not page.get_by_label("Details", exact=False).first.is_checked())
+    check("the diagram's details choice survives a tab switch", not page.get_by_label("Attribute und Methoden", exact=False).first.is_checked())
 
     check("no page errors", not errors, "; ".join(errors)[:300])
     browser.close()

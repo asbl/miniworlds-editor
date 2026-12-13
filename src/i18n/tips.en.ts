@@ -9,7 +9,7 @@ export const tipsEn = {
   'idea.image': 'Give {cls} a look (a picture instead of the default shape).',
   'idea.touch': 'Make {a} and {b} react to each other when they touch.',
   'idea.touch.object': 'Make {receiver} react when it touches {target}.',
-  'tip.sensor.1': 'Open “React to …” for {receiver}, then pick the sensor event and the target {target}.',
+  'tip.sensor.1': 'Open “Add event …” for {receiver}, then pick the sensor event and the target {target}.',
   'tip.sensor.2': 'Register a function with @{receiver}.register_sensor({target}). It receives self and the object it touched.',
   'idea.text': 'Show a score or a message as text in the world.',
   'idea.remove': 'Make a figure disappear, for example when it has been collected.',

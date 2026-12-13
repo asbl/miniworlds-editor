@@ -1,5 +1,6 @@
 import { parser } from '@lezer/python'
 import type { SyntaxNode } from '@lezer/common'
+import type { ClassModel, ModelClass } from './model'
 import { pythonStringValue } from './pythonString'
 
 /**
@@ -529,6 +530,23 @@ export function objectAtLine(objects: readonly ModelObject[], file: string, line
     if (line >= object.line && line <= end) hit = object
   }
   return hit
+}
+
+export function classObjectLinks(model: ClassModel | null, objects: ModelObject[]) {
+  const classFor = new Map<ModelObject, ModelClass>()
+  const objectsFor = new Map<ModelClass, ModelObject[]>()
+  const classes = new Map<string, ModelClass | null>()
+  for (const info of model?.classes ?? []) classes.set(info.name, classes.has(info.name) ? null : info)
+  for (const library of model?.libraries ?? []) classes.delete(library.name)
+  for (const object of objects) {
+    const info = classes.get(object.className)
+    if (!info || object.assignTo === undefined || object.kind !== info.kind) continue
+    classFor.set(object, info)
+    const list = objectsFor.get(info) ?? []
+    list.push(object)
+    objectsFor.set(info, list)
+  }
+  return { classFor, objectsFor }
 }
 
 export interface ObjectTarget {

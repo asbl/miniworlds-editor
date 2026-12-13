@@ -447,6 +447,19 @@ describe('read-only link', () => {
     expect(a.room.has('main.py')).toBe(true)
   })
 
+  it('does not broadcast the cursor of a watcher', async () => {
+    const { url } = await start()
+    const a = person('room-vvvv', url, 'Anna')
+    await a.join(new MemoryFs())
+    const t = readerOf('room-vvvv', url, 'Lehrer')
+    await t.join(new MemoryFs())
+    t.setFocus('main.py', 7)
+    await settle(300)
+    expect(a.people().find((p) => p.id === t.id)?.focus ?? null).toBeNull()
+    a.setFocus('main.py', 3)
+    expect(await until(() => a.people().find((p) => p.id === a.id)?.focus?.line === 3)).toBe(true)
+  })
+
   it('is refused without the right key, and when the room does not exist yet', async () => {
     const { url } = await start()
     const a = person('room-ssss', url, 'Anna')

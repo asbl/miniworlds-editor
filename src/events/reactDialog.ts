@@ -20,10 +20,16 @@ export async function askEvent(
   const objectKind = object ? target : undefined
   const objectNames = object?.sensorTargets ?? []
   const events = GROUPS.flatMap((group) => eventsFor(target).filter((e) => e.group === group && (e.param !== 'object' || objectNames?.length)))
+  // say first what the method is for: every actor of the class, or only this one object
+  const targetText = object
+    ? t('event.forObject', { name: className })
+    : target === 'world'
+      ? t('event.forWorld', { name: className })
+      : t('event.forClass', { name: className })
   const first = await openDialog({
     title: t('event.title', { name: className }),
     className: 'event-dialog',
-    message: t('event.intro'),
+    message: `${targetText} ${t('event.intro')}`,
     submit: 'event.next',
     fields: [
       {

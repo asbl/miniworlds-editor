@@ -112,7 +112,9 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
                 page = context.new_page()
                 page.goto(URL); page.wait_for_selector('.cm-content')
                 check('standalone deployment hides backend features', page.locator('.backend-panel').count() == 0)
-                check('standalone deployment has no sign-out button', page.get_by_role('button', name='Abmelden', exact=True).count() == 0)
+                page.locator('.topbar .account-menu .menu-button').click()
+                check('standalone deployment has no sign-out entry in the account menu', page.get_by_role('menuitem', name='Abmelden', exact=True).count() == 0)
+                check('standalone account menu names the local storage', 'lokal auf diesem gerät' in page.locator('.menu-items').inner_text().lower())
                 context.close()
                 (dist / 'config.json').write_text(json.dumps({'backendUrl': API, 'lowMemory': True, 'embedOrigins':[API]}))
                 # a first visit: start with the code from the welcome card
@@ -236,9 +238,14 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
                 page.locator('dialog').get_by_role('button', name='OK', exact=True).click()
                 check('old token was invalidated by password protection', api.get('/api/play/project', headers=auth).status_code == 401)
                 token = request('/api/claim', {'code': source['code'], 'password': 'lange sichere passphrase'})['token']; auth = {'Authorization': f'Bearer {token}'}
-                sign_out = page.locator('.topbar').get_by_role('button', name='Abmelden', exact=True)
-                sign_out.click()
-                check('sign-out button disappears after logout', eventually(lambda: sign_out.count() == 0))
+                page.locator('.topbar .account-menu .menu-button').click()
+                page.get_by_role('menuitem', name='Abmelden', exact=True).click()
+                def sign_out_entries():
+                    page.locator('.topbar .account-menu .menu-button').click()
+                    n = page.get_by_role('menuitem', name='Abmelden', exact=True).count()
+                    page.keyboard.press('Escape')
+                    return n
+                check('sign-out entry disappears after logout', eventually(lambda: sign_out_entries() == 0, 10000))
                 check('session storage contains no backend token after logout', page.evaluate("!Object.keys(sessionStorage).some(k=>k.startsWith('miniworlds-backend:'))"))
                 open_code(source['code'], 'falsch')
                 check('wrong password is rejected', eventually(lambda: page.locator('.backend-dialog [role=alert]').count() > 0))
@@ -274,7 +281,7 @@ with tempfile.TemporaryDirectory(prefix='miniworlds-editor-backend-') as tempora
                 idle_page.get_by_role('menuitem', name='Projekt mit Code öffnen', exact=True).click()
                 idle_page.locator('.backend-dialog [name=code]').fill(source['code']); idle_page.locator('.backend-dialog [name=password]').fill('lange sichere passphrase')
                 idle_page.locator('.backend-dialog').get_by_role('button', name='Weiter', exact=True).click()
-                check('idle device is signed in first', eventually(lambda: idle_page.locator('.topbar').get_by_role('button', name='Abmelden', exact=True).count() == 1))
+                check('idle device is signed in first', eventually(lambda: idle_page.evaluate("Object.keys(sessionStorage).some(k=>k.startsWith('miniworlds-backend:'))")))
                 check('idle device signs out automatically', eventually(lambda: idle_page.get_by_role('heading', name='Automatisch abgemeldet').count() == 1, 60000))
                 check('automatic sign-out removed the credentials', idle_page.evaluate("!Object.keys(sessionStorage).some(k=>k.startsWith('miniworlds-backend:'))"))
                 idle.close()

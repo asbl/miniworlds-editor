@@ -44,7 +44,7 @@ jobs:
           preview=$!
           for _ in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
           failed=""
-          for t in smoke run blocks miniworlds templates assist entry folder split robustness \
+          for t in smoke files run blocks miniworlds templates assist entry folder split robustness \
                    experiment layout share student welcome \
                    responsive a11y history world input launch sound rename help; do
             retry=""

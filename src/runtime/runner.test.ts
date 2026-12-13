@@ -108,6 +108,22 @@ describe('Runner', () => {
     expect(texts.some((t) => t.startsWith('stderr:Traceback'))).toBe(true)
   })
 
+  it('counts a line the program repeats instead of flooding the console', async () => {
+    const { runner, workers } = setup()
+    await bootReady(runner, workers)
+    const result = runner.run({ 'main.py': new TextEncoder().encode('x') }, 'main.py', config)
+    await tick()
+    for (let i = 0; i < 5; i++) workers[0]?.emit({ type: 'out', stream: 'stdout', text: 'Fehler!' })
+    workers[0]?.emit({ type: 'out', stream: 'stdout', text: 'anders' })
+    workers[0]?.emit({ type: 'out', stream: 'stderr', text: 'Fehler!' }) // anderer kind zählt nicht dazu
+    workers[0]?.emit({ type: 'exit', error: null, changed: {}, deleted: [] })
+    await result
+    const lines = runner.state.lines
+    expect(lines.filter((l) => l.kind === 'stdout')).toHaveLength(2) // „Fehler!“ einmal gezählt + „anders“
+    expect(lines.find((l) => l.kind === 'stdout' && l.text === 'Fehler!')?.count).toBe(5)
+    expect(lines.find((l) => l.kind === 'stderr')?.count).toBeUndefined()
+  })
+
   it('does not consume the caller\'s byte arrays when sending files', async () => {
     const { runner, workers } = setup()
     await bootReady(runner, workers)

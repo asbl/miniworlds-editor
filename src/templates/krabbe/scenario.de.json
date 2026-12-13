@@ -24,7 +24,7 @@
    }
   },
   {
-   "text": "Klicke die Krabbe an: unten erscheinen ihre Eigenschaften. Rechtsklick auf die Krabbe → fressen(menge) aufrufen. Was passiert mit dem Attribut gefressen?",
+   "text": "Klicke die Krabbe an, um ihre Eigenschaften zu sehen. Rechtsklick auf die Krabbe → fressen(menge) aufrufen. Was passiert mit dem Attribut gefressen?",
    "check": {
     "type": "called",
     "method": "fressen"

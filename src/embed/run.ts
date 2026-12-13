@@ -51,7 +51,7 @@ export class RunReporter {
     const lines = this.runner.state.lines.filter((line) => line.id > this.lastLineId)
     if (lines.length === 0) return
     this.lastLineId = lines.at(-1)?.id ?? this.lastLineId
-    for (const { kind, text } of lines) this.pending.push({ kind, text })
+    for (const { kind, text, count } of lines) this.pending.push(count && count > 1 ? { kind, text, repeat: count } : { kind, text })
     if (this.flushQueued) return
     this.flushQueued = true
     queueMicrotask(() => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import blocks from './blocks.json'
-import { GROUPS, hasSelf, importChange, methodAnchor, registeredBlock, registrationSite, statementAnchor, type Block } from './insert'
+import { GROUPS, blockStates, hasSelf, importChange, methodAnchor, registeredBlock, registrationSite, statementAnchor, type Block } from './insert'
 
 const apply = (doc: string, a: { from: number; to: number; insert: string }, text: string) => doc.slice(0, a.from) + a.insert + text + doc.slice(a.to)
 
@@ -107,6 +107,32 @@ describe('importChange', () => {
     expect(importChange('import random\nx = 1\n', ['random'])).toBeNull()
     expect(importChange('from random import randint\n', ['random'])).toBeNull()
     expect(importChange('x = 1', undefined)).toBeNull()
+  })
+})
+
+describe('what a block still needs at the cursor', () => {
+  const all = blocks as Block[]
+  const states = (doc: string, cursor = doc.length) => blockStates(doc, cursor, all)
+  it('says nothing is missing inside a method with self', () => {
+    const doc = 'class A:\n    def act(self):\n        pass\n'
+    const s = states(doc, doc.indexOf('        pass') + 8)
+    expect(s.get('move')).toBe('ok')
+    expect(s.get('repeat')).toBe('ok')
+    expect(s.get('act')).toBe('ok')
+  })
+  it('names the missing self at module level, but only for blocks that use it', () => {
+    const doc = 'x = 1\n'
+    const s = states(doc)
+    expect(s.get('move')).toBe('noSelf')
+    expect(s.get('random')).toBe('ok')
+    expect(s.get('ifElse')).toBe('ok')
+  })
+  it('names the missing place for a method outside a class without objects', () => {
+    expect(states('x = 1\n').get('act')).toBe('noTarget')
+    expect(states('welt = World()\n').get('act')).toBe('ok')
+  })
+  it('answers for every block', () => {
+    expect(states('').size).toBe(all.length)
   })
 })
 
