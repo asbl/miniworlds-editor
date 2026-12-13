@@ -55,6 +55,15 @@ describe('RunReporter', () => {
     ])
   })
 
+  it('sends the repeat count of a line the program printed over and over', async () => {
+    const runner = new FakeRunner()
+    const sent: Outgoing[] = []
+    new RunReporter(runner, (m) => sent.push(m), () => null).watch()
+    runner.set({ lines: [{ id: 1, kind: 'stderr', text: 'Fehler!', count: 7 }] })
+    await tick()
+    expect(sent).toEqual([{ type: 'console', lines: [{ kind: 'stderr', text: 'Fehler!', repeat: 7 }] }])
+  })
+
   it('splits a burst so a long program cannot build one huge message', async () => {
     const runner = new FakeRunner()
     const sent: Outgoing[] = []

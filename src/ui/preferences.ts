@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 /** Settings of the person using the editor (not of a project): kept in this browser. */
 export interface Preferences {
   /** Which sidebar tab a project opens with. */
-  sidebar: 'classes' | 'files'
+  sidebar: 'classes' | 'files' | 'blocks'
   /** Advanced tools are hidden unless explicitly enabled. */
   git?: boolean
   /** On import: give the classes of the start file files of their own (opt-in). */
@@ -21,7 +21,7 @@ export function parsePreferences(text: string | null): Preferences {
   try {
     const raw = text ? (JSON.parse(text) as Partial<Preferences> | null) : null
     return {
-      sidebar: raw?.sidebar === 'files' || raw?.sidebar === 'classes' ? raw.sidebar : DEFAULT_PREFERENCES.sidebar,
+      sidebar: raw?.sidebar === 'files' || raw?.sidebar === 'classes' || raw?.sidebar === 'blocks' ? raw.sidebar : DEFAULT_PREFERENCES.sidebar,
       appearance: raw?.appearance === 'light' || raw?.appearance === 'dark' ? raw.appearance : 'system',
       codeTheme: raw?.codeTheme === 'solarized-light' || raw?.codeTheme === 'solarized-dark' || raw?.codeTheme === 'dracula' ? raw.codeTheme : 'default',
       ...(raw?.git === true ? { git: true } : {}),

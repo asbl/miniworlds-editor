@@ -119,16 +119,23 @@ input[type=text], input[type=search], select {
 .sidebar { width: var(--sidebar-w, 250px); max-width: 45%; flex: none; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border); overflow: hidden; }
 .sidebar-tabs { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
 .sidebar-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-/* in a narrow column the tabs wrap instead of being cut off: every tab stays visible */
+/* three primary tabs plus two compact menus fit in a narrow sidebar; if not, wrap instead of cutting anything off */
 .sidebar-tabs { flex-wrap: wrap; }
 .sidebar-tabs .tab-list { display: flex; flex-wrap: wrap; flex: 1; min-width: 0; }
-.sidebar-tabs [role=tab] { flex: none; padding: 8px 10px; color: var(--muted); border-radius: 0; white-space: nowrap; }
+.sidebar-tabs [role=tab] { flex: none; padding: 8px 7px; color: var(--muted); border-radius: 0; white-space: nowrap; }
 .sidebar-tabs [role=tab][aria-selected=true] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
-.sidebar-tabs .menu { margin-left: auto; margin-right: 4px; }
+.sidebar-tabs .menu { margin-left: auto; margin-right: 2px; }
+.sidebar-tabs .menu-button { padding: 4px 7px; }
 .badge { margin: 6px 8px 0; padding: 2px 8px; font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; align-self: flex-start; }
 
+.tree-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.tree-tools { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.tree-filter { flex: 1; min-width: 0; font-size: 13px; }
+.tree-collapse { flex: none; min-width: 30px; min-height: 30px; padding: 2px 6px; }
 .tree { list-style: none; margin: 0; padding: 4px 0; overflow: auto; flex: 1; }
 .tree .row { display: flex; align-items: center; padding-right: 4px; }
+.tree .row.drop-target, .tree .row.drop-target:hover { background: var(--selected); outline: 1px dashed var(--accent); outline-offset: -2px; }
+.tree-empty { margin: 0; padding: 10px; color: var(--muted); font-size: 12px; }
 .tree .row:hover { background: var(--hover); }
 .tree .row.active { background: var(--selected); }
 .tree .row-main { flex: 1; min-width: 0; display: flex; align-items: center; text-align: left; padding: 3px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -253,6 +260,7 @@ input[type=text], input[type=search], select {
 .line.hint { margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--accent); background: var(--selected); font-family: system-ui, sans-serif; font-size: 13px; }
 /* the way from a hint to the section of the manual that explains the error: the underline says "link", the colour
    stays the hint's own (the accent on the hint background fails the contrast check in the light theme) */
+.line-count { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 8px; background: var(--selected); color: var(--muted); font-size: 11px; white-space: nowrap; }
 .line-manual { display: inline-block; margin-left: 6px; color: inherit; text-decoration: underline; white-space: nowrap; }
 .line-manual:hover, .line-manual:focus-visible { text-decoration: none; }
 .console-input { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
@@ -366,6 +374,17 @@ input[type=text], input[type=search], select {
 .uml-item.event { color: var(--accent); }
 .uml-item.static { font-style: italic; }
 .uml-more { padding: 0 6px; color: var(--muted); font-size: 11px; }
+.uml-more-btn { height: 17px; padding: 0 6px; border-radius: 0; font: 11px/17px ui-monospace, monospace; text-align: left; color: var(--accent); }
+.uml-more-btn:hover { text-decoration: underline; }
+/* compact class list (narrow sidebars): own classes first, members one click away */
+.uml-list { display: flex; flex-direction: column; gap: 4px; }
+.uml-list .uml-box { position: static; width: 100%; min-height: 0; }
+.uml-list .uml-header .uml-head { flex-direction: row; height: 28px; gap: 4px; }
+.uml-list .uml-stereo { display: none; }
+.uml-list .uml-img { position: static; width: 18px; height: 18px; flex: none; }
+.uml-head.is-lib { cursor: default; }
+.uml-toggle { flex: none; padding: 2px 6px; border: 1px solid var(--border); font-size: 11px; white-space: nowrap; }
+.uml-list .uml-header .uml-place, .uml-list .uml-header .uml-actions { min-width: 26px; min-height: 26px; }
 
 .object-panel { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 10px; }
 .object-file { margin-bottom: 10px; }
@@ -689,10 +708,11 @@ input[type=text], input[type=search], select {
 .import-list li { display: grid; grid-template-columns: 1fr; align-items: center; gap: 4px 10px; }
 .import-list button { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; background: var(--panel); }
 .small { font-size: 12px; }
-.backup-button, .sign-out-button { border: 1px solid var(--border); padding: 4px 10px; border-radius: 4px; }
+/* account menu in the top bar: save state, backup, sign-in/sign-out in one place */
+.account-menu .menu-button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); white-space: nowrap; }
 @media (max-width: 560px) {
-  .topbar .backup-button { display: none; }
-  .sign-out-button { padding: 4px 6px; }
+  /* on a narrow top bar the account menu stays as an icon: saving stays visible and reachable */
+  .topbar .account-menu .btn-text { display: none; }
 }
 
 /* ---- start-up: the world while Python loads, a slim banner on small screens ---- */
@@ -760,6 +780,30 @@ input[type=text], input[type=search], select {
 .api-add:hover:not(:disabled) { filter: brightness(1.1); }
 .api-manual { align-self: flex-start; color: var(--accent); text-decoration: underline; }
 .api-manual:hover { text-decoration: none; }
+
+/* ready-made blocks: the list in the sidebar, two lines per block (name and the code it inserts) */
+.blocks-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; padding: 6px 8px; gap: 6px; }
+.blocks-hint { margin: 0; padding: 0 2px; }
+.blocks-list { overflow: auto; flex: 1; min-height: 0; }
+.blocks-group { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 2px 4px; background: var(--panel); box-shadow: 0 1px 0 var(--border); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.blocks-rows { list-style: none; margin: 0; padding: 0; }
+.blocks-row { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 4px 6px; border: 0; border-bottom: 1px solid var(--border); background: transparent; text-align: left; font: inherit; cursor: pointer; }
+.blocks-row:hover, .blocks-row:focus-visible { background: var(--hover, rgba(127,127,127,.15)); }
+.blocks-row-head { display: flex; align-items: baseline; gap: 8px; }
+.blocks-label { flex: 1; min-width: 0; font-weight: 600; }
+.blocks-kind { flex: none; color: var(--muted); font-size: 11px; }
+.blocks-code { color: var(--muted); font: 11px/1.45 ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blocks-needs { color: var(--warn-fg); font-size: 11px; }
+.blocks-detail { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; padding: 2px; }
+.blocks-back { align-self: flex-start; padding: 2px 0; color: var(--muted); }
+.blocks-back:hover:not(:disabled) { color: var(--fg); }
+.blocks-detail-title { margin: 0; font-size: 14px; }
+.blocks-detail-kind { margin: 0; }
+.blocks-detail-hint { margin: 0; }
+/* code stays readable: identifiers are never broken, long lines scroll sideways instead */
+.blocks-code-full { margin: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); font: 12px/1.5 ui-monospace, monospace; white-space: pre; overflow-x: auto; }
+.blocks-insert { align-self: flex-start; padding: 5px 12px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.blocks-insert:hover:not(:disabled) { filter: brightness(1.1); }
 
 /* ---- costumes and animation ---- */
 .costume-empty { display: grid; justify-items: center; gap: 10px; padding: 24px 12px; border: 1px dashed var(--border); border-radius: 8px; }

@@ -50,6 +50,8 @@ export function Menu({ label, items, title, align = 'left' }: { label: Component
     menu.style.top = `${opensAbove ? above - menu.offsetHeight : below}px`
     const buttons = menu.querySelectorAll<HTMLButtonElement>('button:not([disabled])')
     buttons[open === 'last' ? buttons.length - 1 : 0]?.focus()
+    // the first entry is what the reader should see first, not the group caption above it scrolled out of view
+    if (open === 'first') menu.scrollTop = 0
   }, [open, align])
 
   useLayoutEffect(() => {
@@ -80,6 +82,9 @@ export function Menu({ label, items, title, align = 'left' }: { label: Component
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (at + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
     buttons[next]?.focus()
   }
+
+  // Only a menu with switches or choices needs the column in front of its labels.
+  const checks = items.some((item) => item.checked !== undefined)
 
   return (
     <div class="menu" ref={root} onFocusOut={(event) => {
@@ -121,7 +126,7 @@ export function Menu({ label, items, title, align = 'left' }: { label: Component
                     item.onSelect()
                   }}
                 >
-                  <span class="check">{item.checked ? '✓' : ''}</span>
+                  {checks && <span class="check">{item.checked ? '✓' : ''}</span>}
                   {item.label}
                 </button>
                 {item.help && (

@@ -2,12 +2,9 @@ import { t, useLang, type MessageKey } from '../i18n'
 import { Menu, type MenuItem } from '../ui/Menu'
 import { openDialog } from '../ui/dialogs'
 import blocks from './blocks.json'
-import { GROUPS, type Block } from './insert'
+import { GROUPS, preview, type Block } from './insert'
 
 const ALL = blocks as Block[]
-
-/** Code of a block as a pupil reads it: the field defaults, no `${…}` markers. */
-export const preview = (code: string) => code.replace(/\$\{\d+:([^}]*)\}/g, '$1').replace(/\$\{\d+\}/g, '…')
 
 /** One button in the editor's tab bar: a list of ready-made pieces of code, grouped; a click puts one at the cursor. */
 export function BlocksMenu({ onInsert }: { onInsert: (block: Block) => void }) {

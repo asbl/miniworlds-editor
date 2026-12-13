@@ -6,8 +6,7 @@ import type { ProjectKind } from '../../project/manifest'
 import { imageSize, mimeOf } from '../../miniworlds/imageLibrary'
 import { recordSource, type ImageSource } from '../../miniworlds/provenance'
 import type { useMiniworlds, useMiniworldsMeta } from '../../miniworlds/useMiniworlds'
-import { ActorCard } from '../../miniworlds/ActorCard'
-import { WorldStrip } from '../../miniworlds/WorldStrip'
+import type { ModelObject } from '../../uml/objects'
 import { classAtLine, classSource as modelClassSource, type Member, type ModelClass } from '../../uml/model'
 import { UmlDiagram } from '../../uml/UmlDiagram'
 import type { useClassModel } from '../../uml/useModel'
@@ -24,8 +23,9 @@ import type { Session } from '../session'
 /** What the person set in the diagram (details on/off, the class clicked last): kept while another sidebar tab is shown. */
 export function useClassPanelView() {
   const [details, setDetails] = useState(true)
+  const [list, setList] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
-  return { details, setDetails, picked, setPicked }
+  return { details, setDetails, list, setList, picked, setPicked }
 }
 
 interface Props {
@@ -48,8 +48,9 @@ interface Props {
   onRenameClass: (info: ModelClass) => void
   /** "React to …": add a method for an event to this class. */
   onReact: (info: ModelClass) => void
-  /** Insert generated code at the editor's cursor ("save the world" in the world head). */
-  onInsert?: (code: string) => void
+  objectsFor: ReadonlyMap<ModelClass, ModelObject[]>
+  onObjects: (info: ModelClass) => void
+  onSource: (path: string, line: number) => void
   /** Switch to the experiment mode, the only place where a world starts (missing when already there). */
   onStartWorld?: () => void
   /** The experiment mode is on: the class list can offer the placing tools as soon as the world runs. */
@@ -57,8 +58,8 @@ interface Props {
 }
 
 /** The class diagram of the project with its tools: show a class, add a new one or a subclass, choose an image. */
-export function ClassPanel({ view, fs, editable, session, entries, kind, classModel, gf, metaApi, cursor, stale, fired, refresh, onNewClass, onRenameClass, onReact, onInsert, onStartWorld, experimenting }: Props) {
-  const { details, setDetails, picked: pickedClass, setPicked: setPickedClass } = view
+export function ClassPanel({ view, fs, editable, session, entries, kind, classModel, gf, metaApi, cursor, stale, fired, refresh, onNewClass, onRenameClass, onReact, objectsFor, onObjects, onSource, onStartWorld, experimenting }: Props) {
+  const { details, setDetails, list, setList, picked: pickedClass, setPicked: setPickedClass } = view
   const [imageFor, setImageFor] = useState<string | null>(null)
   const [costumesFor, setCostumesFor] = useState<string | null>(null)
   const [toolbarFor, setToolbarFor] = useState<string | null>(null)
@@ -123,7 +124,7 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
     await session.writeText(info.file, edit.text)
     await refresh()
     classModel.refresh()
-    void session.open(info.file, { line: info.line, column: 0, length: 0 })
+    onSource(info.file, info.line)
   }
 
   function baseOf(info: ModelClass | null, name: string): BaseClass | null {
@@ -132,14 +133,15 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
     return lib ? { name, user: false, kind: lib.kind } : null
   }
 
-  function onSelect(info: ModelClass | null, name: string) {
-    setPickedClass(name)
-    if (info) void session?.open(info.file, { line: info.line, column: 0, length: 0 })
+  function onSelect(info: ModelClass, member?: Member) {
+    setPickedClass(info.name)
+    onSource(info.file, member?.line ?? info.line)
   }
 
-  function onMember(info: ModelClass, _kind: 'attribute' | 'method', member: Member) {
-    setPickedClass(info.name)
-    void session?.open(info.file, { line: member.line, column: 0, length: 0 })
+  function objectLink(info: ModelClass) {
+    const objects = objectsFor.get(info)
+    if (!objects?.length) return null
+    return objects.length === 1 ? t('objects.link', { name: objects[0]!.name }) : t('objects.links', { n: objects.length })
   }
 
   function onMenu(point: ContextMenuPoint, info: ModelClass | null, name: string) {
@@ -152,19 +154,27 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
           : { header: t('uml.menu.noWorld') },
       )
     }
-    if (info) items.push({ text: t('uml.menu.source'), run: () => onSelect(info, name) })
-    if (info && (info.kind === 'actor' || info.kind === 'world')) items.push({ text: t('uml.menu.react'), run: () => onReact(info) })
-    if (info && kind === 'project') items.push({ text: t('class.rename'), run: () => onRenameClass(info) })
-    if (info?.kind === 'actor') items.push({ text: t('uml.menu.costumes'), run: () => setCostumesFor(name) })
-    if (info?.kind === 'world') items.push({ text: t('uml.menu.background'), run: () => setImageFor(name) })
-    if (info?.kind === 'world') items.push({ text: t('uml.menu.toolbar'), run: () => setToolbarFor(name) })
-    if (base && kind === 'project' && canSubclass(base)) {
+    if (info) {
+      items.push({ text: t('uml.menu.source'), run: () => onSelect(info) })
+      const link = objectLink(info)
+      if (link) items.push({ text: link, run: () => onObjects(info) })
+    }
+    if (editable && info) {
+      if (info.kind !== 'other') items.push({ text: t('uml.actions.react'), run: () => onReact(info) })
+      if (kind === 'project') items.push({ text: t('class.rename'), run: () => onRenameClass(info) })
+      if (info.kind === 'actor') items.push({ text: t('uml.actions.costumes'), run: () => setCostumesFor(name) })
+      if (info.kind === 'world') items.push({ text: t('uml.menu.background'), run: () => setImageFor(name) })
+      if (info.kind === 'world') items.push({ text: t('uml.menu.toolbar'), run: () => setToolbarFor(name) })
+    }
+    if (base && canCreate && canSubclass(base)) {
       items.push('-', { text: t('uml.menu.subclass', { name }), run: () => onNewClass(base) })
     }
     if (items.length > 1) openContextMenu(point.clientX, point.clientY, items, point.trigger)
   }
 
-  const selectedClass = editable ? classModel.model?.classes.find((c) => c.name === pickedClass) : undefined
+  const canCreate = editable && kind === 'project'
+  const selectedClass = classModel.model?.classes.find((info) => info.name === pickedClass)
+  const selectedLink = selectedClass && objectLink(selectedClass)
   // an actor class exists, but no world to put one into: the one situation where "place" has nowhere to go
   const waitingForWorld = !gf.state.active && !!classModel.model?.classes.some((c) => c.kind === 'actor') && (!!experimenting || !!onStartWorld)
   const toolbarClass = toolbarFor ? classModel.model?.classes.find((x) => x.name === toolbarFor) : undefined
@@ -173,15 +183,18 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
 
   return (
     <div class="uml-panel">
-      {gf.state.active && <WorldStrip controller={gf.controller} state={gf.state} onInsert={onInsert} />}
       <div class="uml-tools">
-        <label class="inline small">
-          <input type="checkbox" checked={details} onChange={(e) => setDetails(e.currentTarget.checked)} />
-          <span>{t('uml.details')}</span>
-        </label>
-        <button type="button" disabled={kind !== 'project'} onClick={() => onNewClass()}>
+        <div class="segmented" role="group" aria-label={t('uml.title')}>
+          <button type="button" aria-pressed={!list} onClick={() => setList(false)}>{t('uml.diagram')}</button>
+          <button type="button" aria-pressed={list} onClick={() => setList(true)}>{t('uml.list')}</button>
+        </div>
+        <button type="button" disabled={!canCreate} onClick={() => onNewClass()}>
           {t('uml.newClass')}
         </button>
+        {!list && <label class="inline small">
+          <input type="checkbox" checked={details} onChange={(event) => setDetails(event.currentTarget.checked)} />
+          <span>{t('uml.members')}</span>
+        </label>}
       </div>
       {waitingForWorld && (
         <div class="uml-world-hint" role="note">
@@ -191,7 +204,7 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
           )}
         </div>
       )}
-      {selectedClass && (selectedClass.kind === 'actor' || selectedClass.kind === 'world') && (
+      {selectedClass && selectedClass.kind !== 'other' && (editable || selectedLink) && (
         <div class="class-quick-actions" role="group" aria-label={selectedClass.name}>
           <strong>{selectedClass.name}</strong>
           {selectedClass.kind === 'actor' && gf.state.active && (
@@ -205,30 +218,31 @@ export function ClassPanel({ view, fs, editable, session, entries, kind, classMo
               {t('uml.actions.place', { name: selectedClass.name })}
             </button>
           )}
-          <button type="button" onClick={() => onReact(selectedClass)}>{t('uml.actions.react')}</button>
-          {selectedClass.kind === 'actor' ? (
+          {selectedLink && <button type="button" onClick={() => onObjects(selectedClass)}>{selectedLink}</button>}
+          {editable && <button type="button" onClick={() => onReact(selectedClass)}>{t('uml.actions.react')}</button>}
+          {editable && (selectedClass.kind === 'actor' ? (
             <button type="button" onClick={() => setCostumesFor(selectedClass.name)}>{t('uml.actions.costumes')}</button>
           ) : (
             <button type="button" onClick={() => setImageFor(selectedClass.name)}>{t('uml.menu.background')}</button>
-          )}
+          ))}
         </div>
       )}
-      {gf.state.selected && <ActorCard key={gf.state.selected.handle} controller={gf.controller} state={gf.state} />}
       {classModel.status !== 'ready' && <p class="muted small uml-note">{t(`uml.${classModel.status}` as const)}</p>}
       {classModel.model && classModel.model.errors.length > 0 && (
         <p class="uml-note small error-text">{t('uml.syntaxFiles', { files: classModel.model.errors.map((e) => e.file).join(', ') })}</p>
       )}
       <div class="uml-scroll">
-        {classModel.model && (
+        {classModel.status === 'ready' && classModel.model && (
           <UmlDiagram
             model={classModel.model}
+            list={list}
+            canCreate={canCreate}
             details={details}
             counts={gf.state.byClass}
             marks={{ selected: pickedClass, cursor: cursorClass, object: gf.state.selected?.cls ?? null, armed: gf.state.armed?.cls ?? null, fired }}
             stale={stale}
             images={thumbs}
             onSelect={onSelect}
-            onMember={onMember}
             onMenu={onMenu}
             onPlace={gf.state.active ? (name) => void gf.controller.arm(name) : undefined}
           />

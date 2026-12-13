@@ -48,7 +48,10 @@ with sync_playwright() as p:
     page.goto(URL)
     page.wait_for_selector(".cm-content")
 
-    check("history is absent from the sidebar tabs", page.get_by_role("tab", name="Verlauf").count() == 0)
+    page.locator(".sidebar-tabs .menu-button", has_text="Werkzeuge").click()
+    tool_names = page.get_by_role("menu").get_by_role("menuitem").all_inner_texts()
+    check("history lives in the tools menu, not in the tabs", "Verlauf" in tool_names and page.get_by_role("tab", name="Verlauf").count() == 0, str(tool_names))
+    page.keyboard.press("Escape")
     check("history is accessible from the status line", page.locator(".status .status-history").is_visible())
     # ---- the start of a session is remembered
     history_tab(page)

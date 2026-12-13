@@ -25,6 +25,10 @@ welt.run()
 def class_action(page, name, action):
     head = page.locator(".uml-box").filter(has=page.get_by_text(name, exact=True)).locator(".uml-head")
     head.press("Enter", timeout=60000)
+    # the class jump opens the code; on narrow screens that hides the sidebar with the quick actions
+    pane_tabs = page.locator(".pane-tabs")
+    if pane_tabs.count():
+        pane_tabs.get_by_role("tab", name="Dateien").click()
     page.get_by_role("group", name=name, exact=True).get_by_role("button", name=action).press("Enter")
 
 
@@ -52,7 +56,7 @@ with sync_playwright() as p:
     page.goto("http://127.0.0.1:4187/")
     set_main(page, PROGRAM)
     page.get_by_role("tab", name="Klassen").click()
-    class_action(page, "AuditFigur", "Kostüm ändern")
+    class_action(page, "AuditFigur", "Kostüme bearbeiten")
     appearance = page.locator(".appearance-dialog")
     add = appearance.get_by_role("button", name="Bild hinzufügen")
     apply = appearance.get_by_role("button", name="Bild übernehmen")

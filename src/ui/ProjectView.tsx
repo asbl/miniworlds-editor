@@ -7,7 +7,7 @@ import { t, useLang } from '../i18n'
 import { useLanguage } from '../language/useLanguage'
 import type { LanguageService } from '../language/service'
 import { useClassModel } from '../uml/useModel'
-import { collectObjects, engineObjectKind, objectAtLine, parseObjects, type ModelObject, type ObjectKindOf } from '../uml/objects'
+import { classObjectLinks, collectObjects, engineObjectKind, objectAtLine, parseObjects, type ModelObject, type ObjectKindOf } from '../uml/objects'
 import { sensorTargets } from '../blocks/insert'
 import { detectKind, MANIFEST_FILE } from '../project/manifest'
 import type { Catalog } from '../packages/catalog'
@@ -24,6 +24,8 @@ import { useCatalog } from './hooks'
 import { PackagesDialog } from './PackagesDialog'
 import { WorldPanel } from './WorldPanel'
 import { useMiniworlds, useMiniworldsMeta } from '../miniworlds/useMiniworlds'
+import { ActorCard } from '../miniworlds/ActorCard'
+import { WorldStrip } from '../miniworlds/WorldStrip'
 import { useTaskChecks } from '../tasks/useTaskChecks'
 import { useAutoReload } from './useAutoReload'
 import { useAutoReloadSetting, useMode, type ViewMode } from './useMode'
@@ -31,6 +33,7 @@ import { ClassPanel, useClassPanelView } from './project/ClassPanel'
 import { EditorPane } from './project/EditorPane'
 import { ProjectToolbar } from './project/ProjectToolbar'
 import { Sidebar, type SidebarTab } from './project/Sidebar'
+import { availableSidebarTabs } from './project/sidebarTabs'
 import { Splitter } from './project/Splitter'
 import type { Pane } from './project/layout'
 import { useEditorSession } from './project/useEditorSession'
@@ -40,12 +43,14 @@ import { useHistoryActions } from './project/useHistoryActions'
 import { useRenameClass } from './project/useRenameClass'
 import { useReport } from './project/useReport'
 import { usePanelWidths } from './project/usePanelWidths'
+import { useCollapsedFolders } from './project/useCollapsedFolders'
 import { useSessionState } from './project/useSessionState'
 import { useStaleClasses } from './project/useStaleClasses'
 import { useTrace } from '../trace/useTrace'
 import { suggestIdeas } from '../tasks/suggest'
 import { LiveSync } from '../live/liveSync'
 import { ApiPanel } from '../api/ApiPanel'
+import { BlocksPanel } from '../blocks/BlocksPanel'
 import { engineBaseOf, snippetFor, usedClassesOf, type ApiMember } from '../api/apiIndex'
 import { useAnchorIndex, useApiIndex } from '../api/useApi'
 import { classAtLine, type ModelClass } from '../uml/model'
@@ -86,9 +91,9 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   const lang = useLang()
   const { fs } = workspace
   const [entries, setEntries] = useState<FileEntry[]>([])
-  // the sidebar opens with the person's choice (class diagram by default); a project without the class structure shows its files
-  const startTab = useRef(loadPreferences().sidebar).current
-  const [tab, setTab] = useState<SidebarTab>(startTab)
+  // closed folders survive a sidebar tab switch and a reload; they belong to the project, not to FileTree
+  const { collapsed, toggle: toggleCollapsed, setAll: setCollapsed } = useCollapsedFolders(projectName)
+  const [requestedTab, setTab] = useState<SidebarTab>(() => loadPreferences().sidebar)
   const [cursor, setCursor] = useState<{ path: string; line: number } | null>(null)
   const [searchSignal, setSearchSignal] = useState(0)
   const [dragging, setDragging] = useState(false)
@@ -135,12 +140,6 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
     }
   }, [collab, session, refresh])
   const kind = detectKind(entries)
-  const tabDecided = useRef(false)
-  useEffect(() => {
-    if (tabDecided.current || entries.length === 0) return
-    tabDecided.current = true
-    if (kind !== 'project') setTab((now) => (now === startTab ? 'files' : now))
-  }, [entries, kind, startTab])
 
   const historyApi = useHistory(workspace, fs, session, collab ? COLLAB_HISTORY_MS : undefined)
   const { settings, loaded: settingsLoaded, load: loadSettingsNow, update: updateSettings } = useSettings(
@@ -211,9 +210,29 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   }, [classModel.model, apiIndex])
   const allObjects = useMemo(() => collectObjects(classModel.files, objectKindOf), [classModel.files, objectKindOf])
   const objects = useMemo(() => allObjects.filter((o) => (o.kind === 'actor' || o.kind === 'world') && (o.topLevel || o.assignTo !== undefined || o.handlers.length > 0)), [allObjects])
+  const pythonOpen = state.active?.endsWith('.py') ?? false
+  const hasClasses = !!classModel.model?.classes.length
+  const available = useMemo(() => availableSidebarTabs({ kind, hasClasses, objects: objects.length, pythonOpen }), [kind, hasClasses, objects.length, pythonOpen])
+  const tab = available.includes(requestedTab) ? requestedTab : 'files'
+  const firstFilePending = useRef(true)
+  useEffect(() => {
+    if (state.active !== null) firstFilePending.current = false
+    if (requestedTab === 'blocks' && firstFilePending.current) return
+    if (tab !== requestedTab) setTab(tab)
+  }, [state.active, requestedTab, tab])
   // the reference lists only what this program builds on and creates, not every class the engine ships
   const apiUsed = useMemo(() => (apiIndex ? usedClassesOf(apiIndex, classModel.model, allObjects) : []), [apiIndex, classModel.model, allObjects])
   const cursorObject = cursor ? objectAtLine(objects, cursor.path, cursor.line) : null
+  const links = useMemo(() => classObjectLinks(classModel.model, objects), [classModel.model, objects])
+  const [objectFilter, setObjectFilter] = useState<string | null>(null)
+  const linkedTarget = useRef(false)
+  useLayoutEffect(() => {
+    if (!linkedTarget.current) return
+    linkedTarget.current = false
+    const selector = tab === 'classes' ? '.uml-box.is-selected .uml-head' : '.object-open'
+    document.querySelector<HTMLButtonElement>(selector)?.focus()
+  }, [tab])
+  const editable = !!session && !workspace.readOnly && !collabInfo?.locked
   useEffect(() => {
     if (host.current) host.current.objectKind = objectKindOf
   }, [objectKindOf, host, session])
@@ -311,8 +330,13 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
     }
     await session.open(object.file, { line: object.line, column: 0, length: 0 })
     if (!host.current?.insertBlock({ id: 'event', group: 'input', kind: 'method', code: built.code, registration: built.registration }, object.id)) {
-      void infoDialog(t('objects.react'), t('objects.noInsertion', { name: object.name }))
+      void infoDialog(t('uml.actions.react'), t('objects.noInsertion', { name: object.name }))
     }
+  }
+
+  function openSource(path: string, line: number) {
+    setPane('editor')
+    void session?.open(path, { line, column: 0, length: 0 })
   }
 
   function insertMember(member: ApiMember) {
@@ -323,7 +347,14 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
 
   function openSearch() {
     setTab('search')
+    setPane('files')
     setSearchSignal((n) => n + 1)
+  }
+
+  function openHistory() {
+    setTab('history')
+    setPane('files')
+    void historyApi.reload()
   }
 
   /** Run from the user's own action: on a narrow screen show what happens (the world and the console). */
@@ -362,9 +393,6 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
     } else if (mod && event.key.toLowerCase() === 's') {
       event.preventDefault()
       if (state.active) void session?.save(state.active)
-    } else if (mod && event.shiftKey && event.key.toLowerCase() === 'f') {
-      event.preventDefault()
-      openSearch()
     }
   }
 
@@ -374,6 +402,13 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
   return (
     <div
       class={dragging ? 'project dragging' : 'project'}
+      onKeyDownCapture={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'f') {
+          event.preventDefault()
+          event.stopPropagation()
+          openSearch()
+        }
+      }}
       onKeyDown={onKeyDown}
       onDragOver={(e) => {
         if (e.dataTransfer?.types.includes('Files')) {
@@ -430,7 +465,12 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
       <main class="body" ref={panels.body} style={narrow ? undefined : panels.style} data-pane={narrow ? pane : undefined}>
         <Sidebar
           tab={tab}
-          onTab={setTab}
+          onTab={(next) => {
+            setObjectFilter(null)
+            setTab(next)
+          }}
+          available={available}
+          onOpenHistory={openHistory}
           kind={kind}
           entries={entries}
           session={session}
@@ -438,6 +478,9 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
           startFile={startFile}
           onSetStartFile={canSetStartFile ? (path) => void updateSettings({ entry: path }).catch(reportError) : undefined}
           dirty={state.dirty}
+          collapsed={collapsed}
+          onToggleCollapsed={toggleCollapsed}
+          onSetCollapsed={setCollapsed}
           historyApi={historyApi}
           searchSignal={searchSignal}
           onOpenSearch={openSearch}
@@ -445,8 +488,9 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
             setPane('editor')
             void session?.open(path)
           }}
-          onNewFile={() => void files.newFile()}
+          onNewFile={(prefill) => void files.newFile(prefill)}
           onNewClass={() => void files.newClass()}
+          onNewClassHere={() => void files.newClass()}
           onAddFiles={files.addFiles}
           onRename={(path) => void files.renameEntry(path)}
           onDelete={(path) => void files.deleteEntry(path)}
@@ -454,22 +498,51 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
           onSaveVersion={() => void history.saveVersion()}
           onChanged={() => void refresh()}
           api={<ApiPanel index={apiIndex} start={apiStart} used={apiUsed} anchors={anchors} onInsert={insertMember} />}
+          blocks={
+            <BlocksPanel
+              active={state.active}
+              cursor={cursor}
+              session={session}
+              stateOf={(list) => host.current?.blockStates(list) ?? new Map()}
+              onInsert={(block) => {
+                setPane('editor')
+                void host.current?.insertBlockWithPrompt(block)
+              }}
+            />
+          }
+          world={gf.state.active && <>
+            <WorldStrip controller={gf.controller} state={gf.state} objects={tab === 'objects'} onInsert={(code) => host.current?.insertText(code)} />
+            {gf.state.selected && <ActorCard key={gf.state.selected.handle} controller={gf.controller} state={gf.state} />}
+          </>}
           objects={
             <ObjectPanel
               objects={objects}
               cursor={cursorObject}
-              onSelect={(object, line) => {
-                setPane('editor')
-                void session?.open(object.file, { line: line ?? object.line, column: 0, length: 0 })
+              status={classModel.status}
+              classFor={links.classFor}
+              filter={objectFilter}
+              onClear={() => setObjectFilter(null)}
+              onClass={(info) => {
+                classView.setPicked(info.name)
+                linkedTarget.current = true
+                setTab('classes')
               }}
-              onReact={(object) => void reactToObject(object)}
+              onSelect={(object, line) => openSource(object.file, line ?? object.line)}
+              onReact={editable ? (object) => void reactToObject(object) : undefined}
             />
           }
           classes={
             <ClassPanel
               view={classView}
               fs={fs}
-              editable={!!session && !workspace.readOnly && !collabInfo?.locked}
+              editable={editable}
+              objectsFor={links.objectsFor}
+              onObjects={(info) => {
+                setObjectFilter(info.name)
+                linkedTarget.current = true
+                setTab('objects')
+              }}
+              onSource={openSource}
               session={session}
               entries={entries}
               kind={kind}
@@ -483,7 +556,6 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
               onNewClass={(base) => void files.newClass(base)}
               onRenameClass={(info) => void renameClassDialog(info)}
               onReact={(info) => void reactTo(info)}
-              onInsert={(code) => host.current?.insertText(code)}
               onStartWorld={canStartExperiment ? () => void startExperiment() : undefined}
               experimenting={view === 'miniworlds'}
             />
@@ -502,11 +574,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
           embedded={embedded}
           memoryOnly={memoryOnly}
           historyOpen={tab === 'history'}
-          onOpenHistory={() => {
-            setTab('history')
-            setPane('files')
-            void historyApi.reload()
-          }}
+          onOpenHistory={openHistory}
         />
         {showSplitters && <Splitter panel="world" value={panels.current('world')} onResize={(px) => panels.resize('world', px)} onReset={() => panels.reset('world')} />}
         <WorldPanel
@@ -518,7 +586,7 @@ export function ProjectView({ workspace, projectName, runner, catalog, language,
           remote={collab ? { ...remoteConsoles, onSeen: (id) => collab.markRunSeen(id), onClear: (id) => collab.clearRun(id) } : undefined}
           onReport={() => void copyReport()}
           onTryExperiment={canStartExperiment ? () => void startExperiment() : undefined}
-          inspectorInSidebar={tab === 'classes' && (!narrow || pane === 'files')}
+          inspectorInSidebar={(tab === 'classes' || tab === 'objects') && (!narrow || pane === 'files')}
           onJump={(loc) => {
             setPane('editor') // a link in the console: show the line it points to
             void program.jumpTo(loc)

@@ -95,16 +95,24 @@ with sync_playwright() as p:
     tree = page.inner_text(".tree")
     check("both files are in the project", "helfer.py" in tree and "main.py" in tree, tree)
 
-    # --- 6. backup button
-    check("a backup button is visible in the wide top bar", page.locator(".backup-button").is_visible())
+    # --- 6. account menu (top right): save state, backup, account
+    account = page.locator(".topbar .account-menu .menu-button")
+    check("the account menu is visible in the wide top bar", account.is_visible())
+    account.click()
+    menu_text = page.locator(".menu-items").inner_text()
+    check("it names where the project lives", "lokal auf diesem gerät" in menu_text.lower(), menu_text)
+    check("it says changes are saved automatically", "automatisch gespeichert" in menu_text.lower(), menu_text)
+    page.get_by_role("menuitem", name="Jetzt speichern", exact=True).click()
+    check("saving is confirmed on the account button", eventually(lambda: "Gespeichert" in account.inner_text(), 5000), account.inner_text())
+    account.click()
     with page.expect_download() as download:
-        page.click(".backup-button")
+        page.get_by_role("menuitem", name="ZIP herunterladen", exact=True).click()
     check("it downloads the project as a ZIP", download.value.suggested_filename.endswith(".zip"), download.value.suggested_filename)
     download.value.cancel()
     check("does not claim the download was saved (it may be cancelled)", eventually(lambda: page.locator(".notice").count() == 0, 3000))
     check("the status bar says where the project lives", "nur auf diesem gerät" in page.inner_text(".status").lower(), page.inner_text(".status"))
     page.set_viewport_size({"width": 390, "height": 800})
-    check("the mobile top bar leaves room for the project menu", not page.locator(".backup-button").is_visible())
+    check("the mobile top bar keeps the account menu as an icon", account.is_visible() and not page.locator(".topbar .account-menu .btn-text").is_visible())
     page.evaluate("localStorage.removeItem('miniworlds-editor.backup')")
     page.get_by_role("button", name="Projekt:").click()
     with page.expect_download() as menu_download:

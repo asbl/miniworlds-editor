@@ -5,7 +5,7 @@ import { indentUnit } from '@codemirror/language'
 import { codeHighlighting } from './highlight'
 import { indentWithTab } from '@codemirror/commands'
 import { snippet } from '@codemirror/autocomplete'
-import { hasSelf, importChange, methodAnchor, registeredBlock, statementAnchor, type Block } from '../blocks/insert'
+import { blockStates as statesAt, hasSelf, importChange, methodAnchor, registeredBlock, statementAnchor, type Block, type BlockState } from '../blocks/insert'
 import { objectTargets, type ObjectKindOf } from '../uml/objects'
 import { infoDialog, openDialog } from './dialogs'
 import { python } from '@codemirror/lang-python'
@@ -137,7 +137,14 @@ const errorField = StateField.define<DecorationSet>({
     for (const effect of tr.effects) {
       if (effect.is(setErrorLine)) {
         const mark = effect.value
-        if (mark === null || mark.line < 1 || mark.line > tr.state.doc.lines) return Decoration.none
+        if (mark === null) return Decoration.none
+        // line 0: no failing line in the project (traceback without a /project/ frame) — the card alone goes to the top of the file
+        if (mark.line === 0) {
+          if (!mark.note) return Decoration.none
+          const line = tr.state.doc.line(1)
+          return Decoration.set([Decoration.widget({ widget: new ErrorNoteWidget(mark.note, 1), block: true, side: -1 }).range(line.from)])
+        }
+        if (mark.line < 1 || mark.line > tr.state.doc.lines) return Decoration.none
         const line = tr.state.doc.line(mark.line)
         const ranges = [Decoration.line({ class: 'cm-error-line' }).range(line.from)]
         if (mark.note) ranges.push(Decoration.widget({ widget: new ErrorNoteWidget(mark.note, mark.line), block: true, side: 1 }).range(line.to))
@@ -347,6 +354,14 @@ export class EditorHost implements Surface {
   }
 
   /**
+   * What each of these blocks still needs at the cursor right now: the overview shows it before the click. Read from
+   * the live editor state, so the answer matches the file that is actually in front of the pupil.
+   */
+  blockStates(blocks: readonly Block[]): Map<string, BlockState> {
+    return statesAt(this.view.state.doc.toString(), this.view.state.selection.main.head, blocks, this.objectKind)
+  }
+
+  /**
    * Put a ready-made block at the cursor (statements) or at the end of the class (methods), add the imports it needs,
    * and let Tab walk through its fields. Refuse self outside a function that binds it.
    */
@@ -385,6 +400,11 @@ export class EditorHost implements Surface {
     const counts = new Map<string, number>()
     for (const target of targets) counts.set(target.name, (counts.get(target.name) ?? 0) + 1)
     const valueOf = (target: (typeof targets)[number]) => (counts.get(target.name) === 1 ? target.name : target.id)
+    // A question with only one possible answer is no question: attach to the only instance there is.
+    if (targets.length === 1) {
+      if (!this.insertBlock(block, valueOf(targets[0]!))) return void infoDialog(heading, t('blocks.changed'))
+      return
+    }
     const choice = await openDialog({
       title: heading,
       message: t('blocks.register'),
@@ -409,6 +429,11 @@ export class EditorHost implements Surface {
   /** Mark (or with null clear) the failing line of the file currently shown, with the message under it when given. */
   markError(line: number | null, note: ErrorNote | null = null): void {
     this.view.dispatch({ effects: setErrorLine.of(line === null ? null : { line, note }) })
+  }
+
+  /** The error card without a failing line (traceback without a /project/ frame): it goes to the top of the file shown. */
+  markNote(note: ErrorNote | null): void {
+    this.view.dispatch({ effects: setErrorLine.of(note ? { line: 0, note } : null) })
   }
 
   private flashTimer: ReturnType<typeof setTimeout> | null = null

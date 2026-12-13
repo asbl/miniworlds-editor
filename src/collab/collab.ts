@@ -322,8 +322,9 @@ export class Collab {
     this.awareness.setLocalStateField('user', { ...current, name: cleanName(name), readOnly: this.readOnly })
   }
 
-  /** Where this person is working (so that others can follow). */
+  /** Where this person is working (so that others can follow). A watcher's cursor stays on his own device. */
   setFocus(path: string, line: number): void {
+    if (this.readOnly) return
     const key = `${path}:${line}`
     if (key === this.focusKey) return
     this.focusKey = key

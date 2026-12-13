@@ -135,18 +135,13 @@ with sync_playwright() as p:
     page.keyboard.press("Control+Home")
     button.click()
     page.get_by_role("menuitem", name="Beim Erzeugen vorbereiten (on_setup)", exact=True).click()
-    dialog = page.locator("dialog[open]")
-    expect(dialog).to_be_visible()
-    options = dialog.locator("option").all_text_contents()
-    assert "pipe (Actor) · for pipe" in options, options
-    dialog.get_by_label("Objekt").select_option("pipe")
-    dialog.get_by_role("button", name="OK", exact=True).click()
-    expect(dialog).to_be_hidden()
+    # one instance in the file is no choice: the handler attaches to it without asking
+    expect(page.locator("dialog[open]")).to_have_count(0)
     expect(page.locator(".cm-content")).to_be_focused()
     page.keyboard.type("self.setup()")
     text = "\n".join(page.locator(".cm-line").all_text_contents())
     assert "    def act(self):\n        pass\n\n    @pipe.register\n    def on_setup(self):\n        self.setup()" in text, text
-    print("ok   loop variables use their existing handler as the insertion site", flush=True)
+    print("ok   the only instance takes the handler; loop variables use their existing handler", flush=True)
 
     set_main(page, "pipes = []\npipes.append(Actor())\nfor pipe in pipes:\n    pass\n")
     page.keyboard.press("Control+Home")
@@ -215,4 +210,66 @@ with sync_playwright() as p:
     assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     touch.close()
     print("ok   touch help works at 320px without changing the code", flush=True)
+
+    # The overview in the sidebar: search, the code each block inserts, and what it still needs at the cursor.
+    overview = browser.new_context(locale="de-DE", viewport={"width": 1400, "height": 860})
+    overview.add_init_script(FILES_FIRST)
+    side = overview.new_page()
+    side.route("**/*pyodide*", lambda route: route.abort())
+    side.goto("http://localhost:4173/")
+    side.wait_for_selector(".cm-content")
+    side.locator(".tree .row-main", has_text="main.py").click()
+    side.click(".cm-content")
+    side.keyboard.press("Control+A")
+    side.keyboard.insert_text("class A:\n    def act(self):\n        pass\n")
+    side.keyboard.press("Control+End")
+    side.locator(".sidebar-tabs .menu-button", has_text="Werkzeuge").click()
+    side.get_by_role("menuitem", name="Bausteine").click()
+    panel = side.locator(".blocks-panel")
+    expect(panel).to_be_visible()
+    expect(panel.get_by_label("Baustein suchen")).to_be_focused()
+    rows = panel.locator(".blocks-row")
+    assert rows.count() == 19, rows.count()
+    overview_text = panel.inner_text()
+    assert "Vorwärts bewegen" in overview_text and "self.move(3)" in overview_text, overview_text
+    # inside a method with self nothing is missing
+    assert "Nur in einer Methode" not in overview_text, overview_text
+
+    side_search = panel.get_by_label("Baustein suchen")
+    side_search.fill("zufällig")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Zufällige ganze Zahl erzeugen")
+    rows.first.click()
+    expect(panel.locator(".blocks-code-full")).to_contain_text("random.randint")
+    panel.get_by_role("button", name="Einfügen").click()
+    expect(side.locator(".cm-content")).to_contain_text("import random")
+    expect(panel.locator(".blocks-code-full")).to_have_count(0)
+    # after an insert the focus stays in the editor, on the snippet's first field, not back in the search
+    expect(side.locator(".cm-content")).to_be_focused()
+    print("ok   the sidebar overview searches, shows the code and inserts", flush=True)
+
+    # What a block needs is in front of the click, not behind a refusal.
+    side.click(".cm-content")
+    side.keyboard.press("Control+A")
+    side.keyboard.insert_text("x = 1\n")
+    side_search.fill("vorw")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Nur in einer Methode mit self")
+    print("ok   the overview names what a block still needs at module level", flush=True)
+
+    # Narrow screens: the panel is one pane away, and inserting brings the code back into view.
+    side.click(".cm-content")
+    side.keyboard.press("Control+A")
+    side.keyboard.insert_text("class A:\n    def act(self):\n        pass\n")
+    side.keyboard.press("Control+End")
+    side.set_viewport_size({"width": 390, "height": 780})
+    side.locator(".pane-tabs [role=tab]", has_text="Dateien").click()
+    expect(panel).to_be_visible()
+    side_search.fill("")
+    panel.locator(".blocks-row", has_text="Vorwärts bewegen").click()
+    panel.get_by_role("button", name="Einfügen").click()
+    expect(side.locator(".cm-content")).to_contain_text("self.move(3)")
+    assert side.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    overview.close()
+    print("ok   the overview inserts at 390px and switches back to the editor", flush=True)
     browser.close()

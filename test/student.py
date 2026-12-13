@@ -172,7 +172,7 @@ with sync_playwright() as p:
 
     page.get_by_role("tab", name="Klassen").click()
     check("the diagram is there", eventually(lambda: page.locator(".uml-box .uml-name", has_text="Krabbe").count() == 1, 120000))
-    class_menu("Krabbe", "Aussehen")
+    class_menu("Krabbe", "Kostüme bearbeiten")
     appearance = page.locator(".appearance-dialog")
     if appearance.locator(".costume-change").count():
         appearance.locator(".costume-change").first.click()
@@ -202,7 +202,7 @@ with sync_playwright() as p:
     open_file("Spielfeld.py")
     check("the background line is written", eventually(lambda: 'self.add_background("images/wiese.png")' in page.inner_text(".cm-content"), 8000), page.inner_text(".cm-content"))
 
-    class_menu("Wurm", "Aussehen")
+    class_menu("Wurm", "Kostüme bearbeiten")
     appearance = page.locator(".appearance-dialog")
     if appearance.locator(".costume-change").count():
         appearance.locator(".costume-change").first.click()

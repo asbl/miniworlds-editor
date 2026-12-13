@@ -194,7 +194,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Anlegen").click()
     check("the assistant writes the method for the key", eventually(lambda: "def on_key_down_left(self):" in page.locator(".cm-content").inner_text(), 10000), page.locator(".cm-content").inner_text()[-300:])
     page.wait_for_timeout(600)
-    menu("Figur", "Reagieren auf")
+    menu("Figur", "Ereignis hinzufügen")
     page.get_by_label("Beim Drücken einer Taste (einmal)").check()
     page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
     page.locator("dialog select").select_option("left")
@@ -204,7 +204,7 @@ with sync_playwright() as p:
     check("only one such method", page.locator(".cm-content").inner_text().count("def on_key_down_left") == 1)
 
     # --- 7. costumes and animation
-    menu("Figur", "Aussehen")
+    menu("Figur", "Kostüme bearbeiten")
     check("animation controls stay hidden without frames", page.locator(".costume-options").count() == 0)
     for n in range(2):
         page.get_by_role("button", name="Bild hinzufügen").click()
@@ -234,7 +234,8 @@ with sync_playwright() as p:
     check("the panel made the world wider (the canvas follows the window)", page.evaluate("document.querySelector('canvas').width") > 400, str(page.evaluate("document.querySelector('canvas').width")))
 
     # --- 3. the reference
-    page.get_by_role("tab", name="Referenz").click()
+    page.locator(".sidebar-tabs .menu-button", has_text="Werkzeuge").click()
+    page.get_by_role("menuitem", name="Referenz").click()
     check("the reference lists the engine's methods", eventually(lambda: page.locator(".api-row").count() > 10, 20000))
     page.locator(".api-class select").select_option("Circle")
     class_link = page.get_by_role("link", name="Circle im Handbuch")
@@ -275,7 +276,7 @@ if __name__ == "__main__":
     set_main(page, OBJECTS)
     page.get_by_role("tab", name="Objekte").click()
     check("the object list finds worlds, actors and local objects", eventually(lambda: page.locator(".object-row").count() == 6, 20000), page.locator(".sidebar").inner_text()[:300])
-    page.locator(".object-row", has_text="player").get_by_role("button", name="Reagieren auf …").click()
+    page.locator(".object-row", has_text="player").get_by_role("button", name="Ereignis hinzufügen …").click()
     page.get_by_label("Berührt ein anderes Objekt (Sensor)").check()
     page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
     check("the sensor dialog offers only objects that are in scope", eventually(lambda: page.locator("dialog[open] option").all_inner_texts() == ["door"], 5000), str(page.locator("dialog[open] option").all_inner_texts()))
@@ -286,7 +287,7 @@ if __name__ == "__main__":
         eventually(lambda: re.search(r"^    @player\.register_sensor\(door\)\n    def on_detecting_door\(self, other\):\n        pass\n *\n    world\.run\(\)", page.locator(".cm-content").inner_text(), re.M), 10000),
         page.locator(".cm-content").inner_text()[-300:],
     )
-    page.locator(".object-row", has_text="player").get_by_role("button", name="Reagieren auf …").click()
+    page.locator(".object-row", has_text="player").get_by_role("button", name="Ereignis hinzufügen …").click()
     page.get_by_label("Berührt ein anderes Objekt (Sensor)").check()
     page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
     page.locator("dialog[open] select").select_option("door")
@@ -296,7 +297,7 @@ if __name__ == "__main__":
     check("only one sensor handler", page.locator(".cm-content").inner_text().count("register_sensor(door)") == 1)
 
     def add_message(receiver, message):
-        page.locator(".object-row", has=page.locator(".object-name", has_text=re.compile(f"^{receiver}$"))).get_by_role("button", name="Reagieren auf …").click()
+        page.locator(".object-row", has=page.locator(".object-name", has_text=re.compile(f"^{receiver}$"))).get_by_role("button", name="Ereignis hinzufügen …").click()
         page.get_by_label("Nachricht kommt an").check()
         page.locator("dialog[open]").get_by_role("button", name="Weiter", exact=True).click()
         page.get_by_label("Text der Nachricht").fill(message)

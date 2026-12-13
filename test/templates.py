@@ -102,7 +102,7 @@ with sync_playwright() as p:
     page.locator(".uml-box", has=page.locator(".uml-name", has_text="Krabbe")).locator(".uml-head").click()
     actions = page.get_by_role("group", name="Krabbe", exact=True)
     check("selected actor has a visible event action", actions.get_by_role("button", name="Ereignis hinzufügen").is_visible())
-    actions.get_by_role("button", name="Kostüm ändern").click()
+    actions.get_by_role("button", name="Kostüme bearbeiten").click()
     appearance = page.locator(".appearance-dialog")
     check("a single image has no animation controls", appearance.locator(".costume-options").count() == 0)
     if appearance.locator(".costume-change").count():

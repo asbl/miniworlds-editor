@@ -1,6 +1,6 @@
 import { parser } from '@lezer/python'
 import type { SyntaxNode } from '@lezer/common'
-import { moduleRegistrationAnchor, parseObjects, registrationAnchor, visibleSensorTargets, worldStart, type ModelObject, type ObjectKindOf, type Registration } from '../uml/objects'
+import { moduleRegistrationAnchor, objectTargets, parseObjects, registrationAnchor, visibleSensorTargets, worldStart, type ModelObject, type ObjectKindOf, type Registration } from '../uml/objects'
 import { pythonString } from '../uml/pythonString'
 
 export interface Block {
@@ -16,6 +16,9 @@ export interface Block {
 }
 
 export const GROUPS: Block['group'][] = ['move', 'input', 'collide', 'flow', 'world']
+
+/** Code of a block as a pupil reads it: the field defaults, no `${…}` markers. */
+export const preview = (code: string) => code.replace(/\$\{\d+:([^}]*)\}/g, '$1').replace(/\$\{\d+\}/g, '…')
 
 /**
  * Where a block goes: replace `from`…`to` with `insert` (line breaks and indentation only), then start the snippet at
@@ -155,6 +158,24 @@ export function methodAnchor(doc: string, cursor: number): Anchor | null {
   }
   const end = starts[last]! + (lines[last] as string).length
   return { from: end, to: end, insert: '\n\n' + INDENT }
+}
+
+/** What a block still needs at the cursor's place: `ok`, a method with `self`, or a place to attach a method. */
+export type BlockState = 'ok' | 'noSelf' | 'noTarget'
+
+/**
+ * How every block fits the cursor's place, before anything is inserted. The anchor is the same for all statements and
+ * a class in reach is the same for all methods, so both questions are answered once per call, not once per block.
+ * The answer is advice for the overview, not the guard: `insertBlock` checks again when the click happens.
+ */
+export function blockStates(doc: string, cursor: number, blocks: readonly Block[], kindOf?: ObjectKindOf): Map<string, BlockState> {
+  const selfHere = hasSelf(doc, statementAnchor(doc, cursor))
+  const methodHere = methodAnchor(doc, cursor) !== null || objectTargets(doc, kindOf).length > 0
+  const stateOf = (block: Block): BlockState => {
+    if (block.kind === 'statement') return /\bself\b/.test(block.code) && !selfHere ? 'noSelf' : 'ok'
+    return methodHere ? 'ok' : 'noTarget'
+  }
+  return new Map(blocks.map((block) => [block.id, stateOf(block)] as const))
 }
 
 /** The `import x` lines still missing and where they go: after the file's last leading import, else at the very top. */

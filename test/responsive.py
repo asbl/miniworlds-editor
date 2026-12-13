@@ -63,7 +63,8 @@ with sync_playwright() as p:
     last_bounds = last.bounding_box()
     check("short window: End scrolls the last action into view", last.evaluate("el => el === document.activeElement") and last_bounds["y"] + last_bounds["height"] <= 210)
     page.keyboard.press("Tab")
-    check("short window: Tab closes the menu and moves on", menu.count() == 0 and page.locator(".settings-button").evaluate("el => el === document.activeElement"))
+    # the next control after the project menu is the account menu (icon-only at this width), then the settings
+    check("short window: Tab closes the menu and moves on", menu.count() == 0 and page.locator(".topbar .account-menu .menu-button").evaluate("el => el === document.activeElement"))
     page.close()
 
     # ---- narrow: phone ----
