@@ -1,4 +1,5 @@
 import type { Fs } from '../workspace'
+import { exclusiveFs } from '../workspace/locked'
 import { isTextPath } from '../project/search'
 import type { ErrorNote } from '../runtime/explain'
 
@@ -28,6 +29,8 @@ export interface SessionState {
  */
 export class Session {
   state: SessionState = { open: [], active: null, dirty: new Set(), failed: new Set() }
+  private baseline = new Map<string, string>()
+  readonly conflicts = new Set<string>()
   private latest = new Map<string, { text: string }>()
   private writes = new Map<string, Promise<unknown>>()
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -103,7 +106,7 @@ export class Session {
       clearTimeout(this.timers.get(path))
       this.timers.delete(path)
       try {
-        await this.saver.write(path, edit.text)
+        await this.writeChecked(this.saver, path, edit.text)
       } catch (error) {
         this.markFailed(path, error)
         return false
@@ -111,6 +114,40 @@ export class Session {
       this.finishWrite(path, edit)
       return true
     })
+  }
+
+  private async writeChecked(target: Fs, path: string, text: string) {
+    const expected = this.baseline.get(path)
+    if (this.saver !== this.fs || expected === undefined) return target.write(path, text)
+    await exclusiveFs(target, async (files) => {
+      const current = await files.exists(path) ? await files.read(path) : null
+      if (current !== expected && current !== text) {
+        this.conflicts.add(path)
+        throw new Error('save-conflict')
+      }
+      if (current !== text) await files.write(path, text)
+      this.baseline.set(path, text)
+      this.conflicts.delete(path)
+    })
+  }
+
+  async discardConflict(path: string) {
+    if (!this.conflicts.has(path)) return
+    await this.queueWrite(path, async () => {
+      const edit = this.latest.get(path)
+      const text = await this.fs.exists(path) ? await this.fs.read(path) : null
+      if (this.latest.get(path) !== edit) return
+      this.conflicts.delete(path)
+      this.finishWrite(path, edit)
+      this.baseline.delete(path)
+      this.surface.forget(path)
+      if (text !== null && this.state.active === path) {
+        this.baseline.set(path, text)
+        this.surface.show(path, text)
+      }
+    })
+    if (!this.conflicts.has(path) && !await this.fs.exists(path)) await this.removed(path)
+    this.externalChange()
   }
 
   private queueWrite<T>(path: string, write: () => Promise<T>): Promise<T> {
@@ -151,6 +188,11 @@ export class Session {
   }
 
   private markFailed(path: string, error: unknown): void {
+    if (this.conflicts.has(path)) {
+      this.clearRetry(path)
+      this.set({ failed: new Set(this.state.failed).add(path) })
+      return
+    }
     console.warn(`Session: ${path} could not be saved`, error)
     if (!this.state.failed.has(path)) this.set({ failed: new Set(this.state.failed).add(path) })
     this.scheduleRetry(path)
@@ -192,13 +234,22 @@ export class Session {
   }
 
   async show(path: string): Promise<void> {
-    if (isTextPath(path)) this.surface.show(path, await this.readText(path))
+    if (isTextPath(path)) {
+      const text = await this.readText(path)
+      if (!this.latest.has(path) && this.saver === this.fs) {
+        if (this.baseline.has(path) && this.baseline.get(path) !== text) this.surface.forget(path)
+        this.baseline.set(path, text)
+      }
+      this.surface.show(path, text)
+    }
     else this.surface.clear()
     this.set({ active: path })
   }
 
   async close(path: string): Promise<void> {
-    await this.save(path)
+    if (!await this.save(path)) return
+    this.baseline.delete(path)
+    this.conflicts.delete(path)
     this.surface.forget(path)
     const idx = this.state.open.indexOf(path)
     const open = this.state.open.filter((p) => p !== path)
@@ -217,7 +268,7 @@ export class Session {
     const pending = this.latest.get(path)
     return this.queueWrite(path, async () => {
       try {
-        await this.fs.write(path, text)
+        await this.writeChecked(this.fs, path, text)
       } catch (error) {
         if (this.latest.has(path)) this.markFailed(path, error)
         throw error
@@ -278,6 +329,10 @@ export class Session {
       this.clearRetry(p)
       this.retryAttempts.delete(p)
       this.latest.delete(p)
+      const baseline = this.baseline.get(p)
+      this.baseline.delete(p)
+      if (baseline !== undefined) this.baseline.set(rename(p), baseline)
+      if (this.conflicts.delete(p)) this.conflicts.add(rename(p))
       this.surface.forget(p)
     }
     const wasActive = this.state.active

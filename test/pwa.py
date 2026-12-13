@@ -45,6 +45,18 @@ with sync_playwright() as p:
     check("program prints online", eventually(lambda: "offline hallo" in console(page), 60000))
     page.wait_for_timeout(3000)  # the language worker boots in the background and caches jedi
 
+    page.get_by_role('button', name='Einstellungen', exact=True).click()
+    page.locator('.classroom-check summary').click()
+    start = page.get_by_role('button', name='Prüfen und offline vorbereiten')
+    start.click()
+    report = page.locator('.classroom-check [role=status]')
+    check('classroom test finishes', eventually(lambda: start.is_enabled(), 150000))
+    check('classroom test reads back local storage', 'Schreiben und Lesen' in report.inner_text(), report.inner_text())
+    check('test world presents a frame', 'Testwelt gestartet' in report.inner_text(), report.inner_text())
+    check('second test world runs from cache only', 'Testwelt ohne Netzwerk' in report.inner_text(), report.inner_text())
+    page.keyboard.press('Escape')
+    check('check leaves the open project and console alone', 'offline hallo' in page.locator('.cm-content').inner_text() and 'offline hallo' in console(page))
+
     # an HTML answer (error page, SPA fallback) must not be kept as if it were a Pyodide file
     os.makedirs(os.path.join(dist, "pyodide"), exist_ok=True)
     open(os.path.join(dist, "pyodide", "fake.html"), "w").write("<html>error page</html>")

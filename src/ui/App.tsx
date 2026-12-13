@@ -20,6 +20,7 @@ import { dragHasFiles, droppedFolders, fromFileList } from '../project/folder'
 import { createFromTemplate, TEMPLATES } from '../templates'
 import { loadPreferences, savePreferences, type Preferences, usePreferences } from './preferences'
 import { LoadingBanner } from './LoadingBanner'
+import { ClassroomCheck } from './ClassroomCheck'
 import { Menu, type MenuItem } from './Menu'
 import { GitDialog } from './GitDialog'
 import type { GitOperationOptions } from '../git/network'
@@ -28,7 +29,7 @@ import { FIRST_REMINDER_MS, loadBackupRecord, saveBackupRecord, shouldRemind, st
 import { hasSeenWelcome, markWelcomeSeen } from './welcome/firstRun'
 import { ImportGuide, Welcome, type ImportActions } from './welcome/Welcome'
 import { ProjectView } from './ProjectView'
-import { ProjectTabs } from './projectTabs'
+import { ProjectTabs, tryEdit, viewerWorkspace, type EditLease } from './projectTabs'
 import { ltiAssertion, withoutLti } from '../backend/lti'
 import { BackendProjects, type BackendConnection } from '../backend/projects'
 import { statusLabels } from '../backend/statusLabels'
@@ -129,6 +130,10 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   /** The same project is open in another tab (presence via BroadcastChannel): editing in both would overwrite work. */
   const [otherTab, setOtherTab] = useState(false)
   const [otherTabDismissed, setOtherTabDismissed] = useState(false)
+  const lease = useRef<EditLease | null>(null)
+  const [viewer, setViewer] = useState(false)
+  const temporary = workspace?.kind === 'memory' && !backendConnection
+  useEffect(() => () => lease.current?.release(), [])
   useEffect(() => registerServiceWorker((handle) => setUpdate(handle)), [])
 
   // a second tab on the same project can overwrite what is typed in this one: make that visible
@@ -196,7 +201,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
   const [saveNote, setSaveNote] = useState<'saving' | 'saved' | 'failed' | null>(null)
   const saveNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   async function saveNow() {
-    if (saveNote === 'saving') return
+    if (saveNote === 'saving' || temporary || workspace?.readOnly) return
     setSaveNote('saving')
     try {
       await flush.current?.()
@@ -252,16 +257,32 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     return catalog.data?.latest ?? null
   }
 
-  async function show(next: string, create = true) {
+  async function show(next: string, create = true, release = false) {
     await flush.current?.()
     await backendConnection?.sync()
     const local = await store.open(next, create)
     await endSession()
-    let connection = backend ? await backend.open(next, local) : null
+    const invite = config.collabUrl ? deserializeInvite(savedRoom(next)) : null
+    const needsLease = local.kind === 'opfs' && !invite && !!navigator.locks
+    const acquired = !needsLease || release ? null : lease.current?.project === next ? lease.current : await tryEdit(next, navigator.locks)
+    const viewing = needsLease && !acquired
+    if (viewing && viewer && next === name && !release) return infoDialog(t('status.readOnly'), t('project.tabBusy'))
+    let connection: BackendConnection | null = null
+    try {
+      if (backend && !viewing) connection = await backend.open(next, local)
+    } catch (error) {
+      if (acquired !== lease.current) acquired?.release()
+      throw error
+    }
     if (connection?.client.token && !connection.dirty) {
       try { connection = await backend!.resume(next) } catch { /* local draft remains available; saving rechecks authorization and revision */ }
     }
-    const ws = connection?.workspace ?? local
+    if (lease.current !== acquired) lease.current?.release()
+    lease.current = acquired
+    const ws = viewing ? viewerWorkspace(local) : connection?.workspace ?? local
+    setViewer(viewing)
+    setSaveNote(null)
+    setOtherTabDismissed(false)
     setBackendConnection(connection)
     rememberProject(next)
     plainWorkspace.current = ws
@@ -270,7 +291,6 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     setName(next)
     closeOverlay()
     // a project that was shared when it was closed joins its room again (in the background: the project is usable at once)
-    const invite = deserializeInvite(savedRoom(next))
     if (!connection && invite && config.collabUrl) void connect(next, ws, invite, savedName() || t('collab.you'), { quiet: true })
   }
 
@@ -324,6 +344,9 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     }
     await flush.current?.() // what was typed on the plain project meanwhile goes to disk before the shared project takes over
     await collabRef.current?.leave()
+    lease.current?.release()
+    lease.current = null
+    setViewer(false)
     if (how.adopt) {
       plainWorkspace.current = ws
       nameRef.current = project
@@ -355,7 +378,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     rememberRoom(project, null)
     rememberKnown(project, null)
     setCollabOpen(false)
-    setWorkspace(plainWorkspace.current)
+    await show(project, false)
     setCollabNote(null)
     void infoDialog(t('collab.title'), t('collab.left'))
   }
@@ -649,11 +672,11 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     }) }] : []),
     { label: t('backup.button'), onSelect: guarded(backup) },
     // a project the backend holds is named and removed there; repeating it here would only fail
-    ...(backendConnection ? [] : [
+    ...(backendConnection || viewer ? [] : [
       { label: t('project.rename'), divider: true, onSelect: guarded(async () => { await flush.current?.(); const n = await promptRenameProject(store, current); if (n) await show(n) }) },
     ]),
     { label: t('project.duplicate'), divider: !!backendConnection, onSelect: guarded(async () => { await flush.current?.(); await show(await duplicateProject(store, current)) }) },
-    ...(backendConnection ? [] : [{
+    ...(backendConnection || viewer ? [] : [{
       label: t('project.delete'),
       onSelect: guarded(async () => {
         if (!(await promptDeleteProject(store, current))) return
@@ -705,6 +728,7 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
       title: t('prefs.title'),
       message: t('prefs.hint'),
       body: <div class="settings-legal">
+        {workspace && name && <ClassroomCheck config={config} workspace={workspace} project={name} catalog={catalog} flush={() => flush.current?.() ?? Promise.resolve()} />}
         <details><summary>{t('prefs.imprint')}</summary><p class="legal-text">{config.imprint}</p></details>
         <details><summary>{t('prefs.license')}</summary><pre class="legal-text">{licenseText}</pre></details>
       </div>,
@@ -741,12 +765,12 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
     <header class="topbar">
       <h1 class="brand">{t('app.title')}</h1>
       {name && <Menu label={`${t('project.menu')}: ${name} ▾`} items={projectItems} />}
-      {preferences.git && workspace && !collab && !backendConnection && <Menu label="Git ▾" items={[
+      {preferences.git && workspace && !viewer && !collab && !backendConnection && <Menu label="Git ▾" items={[
         { label: t('git.title'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('project') }) },
         { label: t('git.clone'), onSelect: guarded(async () => { await flush.current?.(); setGitDialog('clone') }) },
       ]} />}
       <span class="spacer" />
-      {name && collabAvailable && !backendConnection && (
+      {name && collabAvailable && !viewer && !backendConnection && (
         <button
           type="button"
           class={collab ? `collab-button on ${collabInfo?.status ?? ''}` : 'collab-button'}
@@ -766,9 +790,9 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
               <span class="btn-text">{saveNote === 'saved' ? t('status.saved') : saveNote === 'saving' ? t('status.saving') : saveNote === 'failed' ? t('account.saveFailed') : t('account.button')}</span>
             </>}
             items={[
-              { label: backendConnection ? backendConnection.project.title : t('account.local'), heading: true, onSelect: () => {} },
-              { label: backendConnection ? statusLabels(getLang())[backendConnection.status] : t('account.autosave'), disabled: true, onSelect: () => {} },
-              { label: t('account.saveNow'), disabled: workspace?.readOnly === true, onSelect: () => void saveNow() },
+              { label: backendConnection ? backendConnection.project.title : t(temporary ? 'status.temporary' : 'account.local'), heading: true, onSelect: () => {} },
+              { label: backendConnection ? statusLabels(getLang())[backendConnection.status] : t(viewer ? 'status.readOnly' : temporary ? 'project.memoryWarning' : 'account.autosave'), disabled: true, onSelect: () => {} },
+              { label: t('account.saveNow'), disabled: temporary || workspace?.readOnly === true, onSelect: () => void saveNow() },
               { label: t('backup.button'), title: t('backup.title'), divider: true, onSelect: guarded(backup) },
               ...accountExtra,
               ...(backend && !backendConnection ? [{ label: t('project.openWithCode'), divider: true, onSelect: () => setBackendDialog('claim') }] : []),
@@ -825,9 +849,16 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
         // Several notices can be true at once (backup, update, collaboration). Stack only the two
         // most important ones, or a narrow screen loses the editor between them.
         const notices: ComponentChildren[] = []
-        if (otherTab && !otherTabDismissed && name) notices.push(
+        if (viewer && name) notices.push(
+          <div class="notice error" role="alert" key="viewer">
+            <span>{t('project.tabViewer')}</span>
+            <button type="button" onClick={guarded(() => show(name, false))}>{t('project.tabTake')}</button>
+          </div>,
+        )
+        else if (otherTab && !otherTabDismissed && name) notices.push(
           <div class="notice error" role="alert" key="otherTab">
-            <span>{t('project.otherTab')}</span>
+            <span>{t(lease.current ? 'project.tabOwner' : 'project.otherTab')}</span>
+            {lease.current && <button type="button" onClick={guarded(() => show(name, false, true))}>{t('project.tabRelease')}</button>}
             <button type="button" onClick={() => setOtherTabDismissed(true)}>{t('collab.dismiss')}</button>
           </div>,
         )
@@ -871,10 +902,10 @@ export function App({ store, config = DEFAULT_CONFIG, runner: injected, catalog:
           </button>
         </div>
       )}
-      {workspace && name && <ProjectView pythonSettingsOpen={pythonSettingsOpen} onClosePythonSettings={() => setPythonSettingsOpen(false)} key={`${name}:${revision}${collab ? `#${collab.invite.room}` : ''}`} collab={collab} workspace={workspace} projectName={name} runner={runner} catalog={catalog} language={language} registerFlush={(f, pending) => {
+      {workspace && name && <ProjectView pythonSettingsOpen={pythonSettingsOpen} onClosePythonSettings={() => setPythonSettingsOpen(false)} key={`${name}:${revision}:${viewer}${collab ? `#${collab.invite.room}` : ''}`} collab={collab} workspace={workspace} projectName={name} runner={runner} catalog={catalog} language={language} registerFlush={(f, pending) => {
         flush.current = f
         pendingTexts.current = pending
-      }} onBackup={(pending) => emergencyBackup(current, pending)} />}
+      }} serverStatus={backendConnection ? statusLabels(getLang())[backendConnection.status] : undefined} onBackup={(pending) => emergencyBackup(current, pending)} />}
       <input
         ref={zipInput}
         type="file"

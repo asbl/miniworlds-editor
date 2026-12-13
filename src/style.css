@@ -532,6 +532,7 @@ input[type=text], input[type=search], select {
 .history-dialog { width: min(860px, calc(100vw - 24px)); }
 .history-dialog h2 { margin: 0 0 2px; }
 .history-body { display: grid; grid-template-columns: minmax(150px, 230px) 1fr; gap: 10px; margin-top: 8px; height: min(52vh, 440px); }
+.conflict-dialog .history-body { height: clamp(180px, 35vh, 320px); margin-bottom: 12px; }
 .history-files { list-style: none; margin: 0; padding: 0; overflow: auto; border: 1px solid var(--border); border-radius: 4px; }
 .history-file { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 5px 8px; border-radius: 0; text-align: left; }
 .history-file.selected { background: var(--selected); }

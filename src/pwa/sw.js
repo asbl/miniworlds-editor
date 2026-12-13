@@ -123,8 +123,28 @@ async function inputLine(request, id) {
   return new Promise((resolve) => waitingForLine.set(id, resolve))
 }
 
+const offlineChecks = new Set()
+
+async function beginOfflineCheck(clientId) {
+  const client = clientId && await self.clients.get(clientId)
+  if (!client || client.type !== 'worker') return new Response(null, { status: 400 })
+  const shell = await caches.open(SHELL_CACHE)
+  if (!await shell.match(abs('index.html')) || !await shell.match(client.url)) return new Response(null, { status: 503 })
+  offlineChecks.add(clientId)
+  setTimeout(() => offlineChecks.delete(clientId), 120000)
+  return new Response('cache-only', { headers: { 'cache-control': 'no-store' } })
+}
+
+async function cacheOnly(request) {
+  const cache = await caches.open(RUNTIME_CACHE)
+  const ignoreSearch = request.url.split('?')[0] === abs('pypi-miniworlds.json')
+  return await cache.match(request, { ignoreSearch }) ?? new Response(null, { status: 503 })
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
+  if (request.url === abs('__mw_check__')) return event.respondWith(beginOfflineCheck(event.clientId))
+  if (offlineChecks.has(event.clientId)) return event.respondWith(cacheOnly(request))
   const stdin = new URL(request.url)
   if (stdin.href.startsWith(abs('__mw_stdin__/'))) return event.respondWith(inputLine(request, stdin.pathname.split('/').pop()))
   if (request.method !== 'GET' || request.headers.has('range')) return

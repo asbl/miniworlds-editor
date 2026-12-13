@@ -23,14 +23,14 @@ export function rememberMuted(muted: boolean): void {
 }
 
 /** The editor's runner: real module Worker, real canvas. */
-export function createBrowserRunner(pyodideBase: string = PYODIDE_BASE, miniworldsIndex: string | null = null): Runner {
+export function createBrowserRunner(pyodideBase: string = PYODIDE_BASE, miniworldsIndex: string | null = null, cacheOnly = false): Runner {
   return new Runner({
     pyodideBase,
     miniworldsIndex,
     audio: typeof AudioContext === 'undefined' ? undefined : createEngine(),
     inputBase: typeof document === 'undefined' ? undefined : new URL('__mw_stdin__/', document.baseURI).href,
     replyToServiceWorker: (base, id, text) => void fetch(`${base}${id}`, { method: 'POST', body: JSON.stringify({ text }) }).catch(() => {}),
-    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike,
+    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: cacheOnly ? 'mw-offline-check' : '' }) as unknown as WorkerLike,
     createCanvas: () => {
       const canvas = document.createElement('canvas')
       canvas.id = 'canvas' // SDL (Emscripten) looks the canvas up by this id

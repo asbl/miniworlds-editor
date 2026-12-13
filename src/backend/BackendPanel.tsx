@@ -6,6 +6,8 @@ import type { MenuItem } from '../ui/Menu'
 import { BackendProjects, type BackendConnection } from './projects'
 import type { Task } from './client'
 import { ServerActions } from './ServerActions'
+import { conflictPreview } from './server'
+import { ServerComparison } from '../history/HistoryDialog'
 import { statusLabels } from './statusLabels'
 import './backend.css'
 
@@ -95,23 +97,30 @@ export function BackendPanel({ renderHeader, idleMinutes, dialog, onDialogChange
     checking.current = true
     try {
       const state = source.status === 'conflict' ? 'conflict' : await source.checkRemote()
+      if (latest.current.connection !== source) return
       if (state === 'newer') {
         await latest.current.flush()
         await latest.current.onOpen(source.name)
         setNote(tr('Eine neuere Version von einem anderen Gerät wurde geladen.', 'A newer version from another device was loaded.'))
       } else if (state === 'conflict') {
+        await latest.current.flush()
+        const preview = await conflictPreview(source)
+        if (latest.current.connection !== source) return
+        setError('')
         const values = await openDialog({ title: tr('Auf einem anderen Gerät wurde weitergearbeitet', 'Work continued on another device'),
-          message: tr('Dieses Projekt wurde dort gespeichert, während hier ungespeicherte Änderungen lagen. Nichts geht verloren: Der Server behält alle früheren Stände, und die Alternative bleibt als eigenes Projekt hier.', 'This project was saved there while this device had unsaved changes. Nothing is lost: the server keeps all earlier versions, and the other version stays here as its own project.'),
+          className: 'history-dialog conflict-dialog',
+          message: tr(`Dein Entwurf im Vergleich mit dem Serverstand (Version ${preview.revision}). Abbrechen behält beide Stände unverändert.`, `Your draft compared with the server (revision ${preview.revision}). Cancel to keep both versions unchanged.`),
+          body: <ServerComparison old={preview.old} current={preview.current} />,
           fields: [{ kind: 'radio', key: 'choice', label: tr('Welcher Stand soll gelten?', 'Which version should count?'), initial: 'server', options: [
             { value: 'server', label: tr('Stand vom anderen Gerät übernehmen', 'Use the version from the other device'), hint: tr('Meine Änderungen hier werden als eigenes Projekt aufgehoben.', 'My changes here are kept as a separate project.') },
             { value: 'mine', label: tr('Meinen Stand hier behalten', 'Keep my version here'), hint: tr('Er ersetzt den Serverstand; der alte bleibt im Versionsverlauf.', 'It replaces the server version; the old one stays in the history.') }] }] })
-        if (!values) return
+        if (!values || latest.current.connection !== source) return
         await latest.current.flush()
         if (values.choice === 'server') {
-          const copy = await manager.takeServer(source)
+          const copy = await manager.takeServer(source, preview.revision)
           await latest.current.onOpen(source.name)
           setNote(tr(`Stand vom anderen Gerät geladen. Deine Änderungen hier: Projekt „${copy}“.`, `Loaded the other device's version. Your changes here: project “${copy}”.`))
-        } else await source.keepLocal()
+        } else await source.keepLocal(preview.revision)
       }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { checking.current = false }
   }
@@ -209,7 +218,7 @@ export function BackendPanel({ renderHeader, idleMinutes, dialog, onDialogChange
       await importDialog(connection, candidates)
     })}>{tr('Lokales Projekt übernehmen', 'Copy a local project here')}</button>}
     {connection?.error && connection.status !== 'conflict' && <p role="alert">{connection.error}</p>}
-    {connection?.status === 'conflict' && <p>{tr('Lade über „Sicherung“ zuerst deinen Entwurf herunter. Zum Vergleichen kannst du den Serverstand als ZIP laden. Zum Übernehmen des Serverstands melde dich nach der Sicherung ab und erneut an.', 'Download your draft using “Backup” first. Download the server ZIP to compare. To use the server version, sign out after backing up and sign in again.')} <button type="button" onClick={() => void perform(async () => {
+    {connection?.status === 'conflict' && <p><button type="button" onClick={() => void reconcile(connection)}>{tr('Stände vergleichen', 'Compare versions')}</button> <button type="button" onClick={() => void perform(async () => {
       const response = await connection.client.request('/api/play/download')
       const url = URL.createObjectURL(await response.blob()); const a = document.createElement('a'); a.href = url; a.download = 'server-projekt.zip'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
     })}>{tr('Serverstand herunterladen', 'Download server version')}</button></p>}

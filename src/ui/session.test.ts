@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MemoryFs, type Fs } from '../workspace'
+import { MemoryFs, MemoryStore, type Fs } from '../workspace'
 import { Session, type Surface } from './session'
 
 /** A file system whose next writes fail, like a full disk or a blocked site storage. */
@@ -91,6 +91,40 @@ describe('Session', () => {
     session.edit('a.py', 'A2')
     expect(session.pendingTexts()).toEqual({ 'a.py': 'A2' })
     session.dispose()
+  })
+
+  it('keeps a stale edit for ZIP rescue without overwriting the first writer', async () => {
+    const store = new MemoryStore()
+    const shared = (await store.open('Probe')).fs
+    await shared.write('main.py', 'initial')
+    const first = new Session(shared, fakeSurface().surface)
+    const second = new Session((await store.open('Probe')).fs, fakeSurface().surface)
+    await Promise.all([first.open('main.py'), second.open('main.py')])
+    first.edit('main.py', 'one')
+    second.edit('main.py', 'two')
+    expect(await Promise.all([first.save('main.py'), second.save('main.py')])).toEqual([true, false])
+    await expect(second.saveAll()).rejects.toThrow('save-failed')
+    expect(second.conflicts.has('main.py')).toBe(true)
+    expect(second.pendingTexts()).toEqual({ 'main.py': 'two' })
+    expect(await shared.read('main.py')).toBe('one')
+    await second.discardConflict('main.py')
+    expect(second.pendingTexts()).toEqual({})
+    expect(second.state.failed.size).toBe(0)
+    second.edit('main.py', 'after reload')
+    await second.saveAll()
+    expect(await shared.read('main.py')).toBe('after reload')
+  })
+
+  it('does not resurrect deleted files or abandon a conflicting draft on close', async () => {
+    await session.open('a.py')
+    await fs.remove('a.py')
+    session.edit('a.py', 'draft')
+    await session.close('a.py')
+    expect(session.state.open).toContain('a.py')
+    expect(await fs.exists('a.py')).toBe(false)
+    await session.discardConflict('a.py')
+    expect(session.state.open).toEqual([])
+    expect(session.conflicts.size).toBe(0)
   })
 
   it('shows unsaved edits when switching tabs back and forth', async () => {
