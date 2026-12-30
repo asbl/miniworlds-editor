@@ -18,6 +18,8 @@ import { normalizePath } from '../workspace/types'
  *   submit       { files }                     the person pressed "Hand in" (only with `?submit=1`): all project files
  *   change       { paths }                     these files changed (a hint, not the content: fetch with `get-files`; the editor
  *                                              has not necessarily saved the last keystrokes yet, `get-files` does that first)
+ *   task-progress { tasks }                     current project task list and completion, sent after `loaded` and whenever
+ *                                              `miniworlds.json` changes (capability `task-progress`)
  *   console      { lines }                     the program's output as it comes; the kinds are the editor's own;
  *                                              a line the program repeated carries `repeat` (counted when sent)
  *   run-started  { id? }                       the program runs (not sent when it could not start)
@@ -42,6 +44,17 @@ export interface ConsoleEntry {
 
 export type RunStatus = 'ok' | 'error' | 'stopped' | 'notstarted'
 
+/**
+ * A task of the open project. `hasCheck` says whether the project defines an automatic check for it; `done` is the
+ * persisted completion state (a task without a check can also be ticked manually).
+ */
+export interface TaskProgress {
+  index: number
+  text: string
+  done: boolean
+  hasCheck: boolean
+}
+
 export type Incoming =
   | { type: 'load'; id?: string; files: Record<string, FileContent>; lang?: 'de' | 'en'; mode?: 'program' | 'miniworlds'; readOnly?: boolean }
   | { type: 'get-files'; id?: string }
@@ -53,7 +66,8 @@ export type Outgoing =
   | { type: 'loaded'; id?: string }
   | { type: 'files'; id?: string; files: Record<string, FileContent> }
   | { type: 'change'; paths: string[] }
-  | { type: 'submit'; files: Record<string, FileContent> }
+  | { type: 'task-progress'; tasks: TaskProgress[] }
+  | { type: 'submit'; files: Record<string, FileContent>; tasks: TaskProgress[] }
   | { type: 'console'; lines: ConsoleEntry[] }
   | { type: 'run-started'; id?: string }
   | { type: 'run-finished'; id?: string; status: RunStatus; error?: string; ms: number }
