@@ -45,11 +45,12 @@ Jede Nachricht ist ein Objekt mit `app: 'miniworlds-editor'` und `type`. Ein opt
 
 | `type` | Felder | Bedeutung |
 |---|---|---|
-| `ready` | `apiVersion`, `capabilities` | Der Editor hört zu (kommt einmal beim Start). Erst danach `load` senden. Meldet `apiVersion: 1` und `capabilities: ["read-only-preview", "run"]`, damit die Seite einen zu alten Editor abweisen kann (`run` fehlt dort). |
+| `ready` | `apiVersion`, `capabilities` | Der Editor hört zu (kommt einmal beim Start). Erst danach `load` senden. Meldet `apiVersion: 1` und `capabilities: ["read-only-preview", "run", "task-progress"]`, damit die Seite einen zu alten Editor abweisen kann (`run` bzw. `task-progress` fehlt dort). |
 | `loaded` | `id?` | `load` wurde angewendet. |
 | `files` | `id?`, `files` | Alle Projektdateien (Antwort auf `get-files`). |
-| `submit` | `files` | Die Person hat „Abgeben“ gedrückt (der Knopf erscheint nur mit `?embed=1&submit=1`). Enthält alle Projektdateien wie `files`; ungespeicherte Eingaben sind vorher übernommen. Die Seite speichert sie, z. B. als Moodle-Abgabe. |
+| `submit` | `files`, `tasks` | Die Person hat „Abgeben“ gedrückt (der Knopf erscheint nur mit `?embed=1&submit=1`). Enthält alle Projektdateien wie `files` sowie den Aufgabenfortschritt wie `task-progress`; ungespeicherte Eingaben sind vorher übernommen. Die Seite speichert sie, z. B. als Moodle-Abgabe. |
 | `change` | `paths` | Diese Dateien haben sich geändert. Nur ein Hinweis ohne Inhalt: vor dem Abgeben oder Wegnavigieren immer `get-files` aufrufen. Das übernimmt auch Eingaben, die noch nicht gespeichert sind. |
+| `task-progress` | `tasks` | Liste der Projektaufgaben mit `{ index, text, done, hasCheck }`. Kommt nach jedem `loaded` (auch mit leerer Liste) und erneut, wenn sich `miniworlds.json` bzw. `greenfoot.json` ändert. `done` ist der im Projekt gespeicherte Haken; `hasCheck` sagt, ob eine automatische Prüfung hinterlegt ist. Nur bei gemeldeter Capability `task-progress`. |
 | `console` | `lines` | Programmausgabe, so wie sie kommt: `[{ kind, text, repeat? }]`, `kind` ist `stdout`, `stderr`, `system`, `input` oder `hint` (Tipp des Editors). Kommt in Bündeln (bis 200 Zeilen), nicht pro Zeile; die letzte Ausgabe steht vor `run-finished`. Druckt ein Programm dieselbe Zeile wiederholt, steht sie als ein Eintrag mit `repeat` (zum Zeitpunkt des Sendens gezählt; bereits gesendete Zeilen werden nicht erneut geschickt). |
 | `run-started` | `id?` | Das Programm läuft wirklich. Kommt nicht, wenn es nicht starten konnte (dann nur `run-finished` mit `notstarted`). |
 | `run-finished` | `id?`, `status`, `error?`, `ms` | Wie der Lauf endete: `ok`, `error` (Traceback in `error`, gekürzt auf 4000 Zeichen), `stopped` oder `notstarted` (nichts lief, `error` sagt warum). `ms` ist die Laufzeit. `id` ist die der `run`-Nachricht. |

@@ -631,3 +631,19 @@ Umgesetzt und getestet (Vitest 908 grün; `test/robustness.py` 25, `test/history
   (`discardConflict`). Tests in `test/robustness.py`.
 - **Ehrlicher Speicher-Fallback:** Im reinen Tab-Speicher (kein OPFS) heißt der Status „Nur in diesem Tab“ statt „gespeichert“,
   „Jetzt speichern“ im Konto-Menü ist deaktiviert und das Menü erklärt „beim Neuladen verloren“.
+
+### Priorisierung nach Sprint 1 (2026-12-13, Branch `feat/debugger-sprint-2`): kleine Punkte zurückgestellt, Debugger ist Sprint 2
+
+- **Zurückgestellt (kleinere offene Punkte):** Relay-Wire-Format für Nur-Lese-Teilnehmer (Konsolenzeilen, P3 aus dem 3.12.);
+  Embed ohne Weltbild und ohne `input()` von außen; 301-Prüfung von `miniworlds.opencoding.de`; axe-Punkt „cm-scroller nicht
+  fokussierbar“ (Zeilenumbruch-Option); „Klasse umbenennen“ ohne Prüfung auf Variablenkollision. Bleiben in den Audit-Berichten
+  vermerkt und warten auf ihren Sprint.
+- **Sprint 2: Debugger** (Haltepunkte, Einzelschritt, Variablenansicht) — bisher als „in Pyodide nur mit großem Aufwand“ zurückgestellt.
+  Spike S7 ([spikes/s7-debug/trace.mjs](spikes/s7-debug/trace.mjs), Pyodide 0.29.5 lokal aus `.cache/pyodide`):
+  `sys.settrace` feuert `call`/`line`/`return` mit korrekter Datei/Zeile für Projektdateien; am Breakpoint sind `f_locals`
+  lesbar (im Beispiel `main.py:4` → `name='krabbe', times=3, total=0`); Step-over ist über die Frame-Tiefe messbar
+  (Tiefe fällt beim Rücksprung ins Modul von 10 auf 9). **Echtes Pausieren** braucht JSPI (`pyodide.ffi.run_sync`, in Chromium
+  vorhanden — derselbe Weg wie `input()`), in Node nicht verfügbar (geprüft: `run_sync` undefined); Firefox-Fallback wie bei
+  `input()` über einen synchron vom Service Worker gehaltenen Request. Aufbau: Tracer im Welt-Worker meldet Breakpoints und
+  Schritte per `postMessage`, die Seite steuert (weiter/über/hinein/hinaus, Variablen-Panel), Pausieren hält über `run_sync`
+  bzw. SW-Request auf die nächste UI-Nachricht.

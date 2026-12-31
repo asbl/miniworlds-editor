@@ -22,7 +22,8 @@
     "read-only-preview",
     "gallery-player",
     "project-files",
-    "code-passwords"
+    "code-passwords",
+    "task-progress"
   ],
   "peer": {
     "repository": "asbl/miniworlds-editor-backend",

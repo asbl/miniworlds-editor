@@ -22,6 +22,7 @@ import { observeFs } from './observedFs'
 import type { Incoming } from './protocol'
 import { previewFs } from './previewFs'
 import { RunReporter } from './run'
+import { collectTaskProgress, isTaskMetaPath } from './tasks'
 
 const PROJECT = 'embed'
 const CHANGE_DELAY_MS = 150 // only coalesces a burst of writes; the message carries paths, not content
@@ -62,6 +63,7 @@ export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, l
     const store = new MemoryStore()
     let changeTimer: ReturnType<typeof setTimeout> | null = null
     const changedPaths = new Set<string>()
+    let metaChanged = false
     let loaded = false
     let disposed = false
     let bridge: EmbedBridge | null = null
@@ -70,17 +72,32 @@ export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, l
     void (async () => {
       const raw = await store.open(PROJECT)
       let readOnly = false
+      const sendProgress = async () => {
+        try {
+          const tasks = await collectTaskProgress(raw.fs)
+          if (bridge?.connected) bridge.send({ type: 'task-progress', tasks })
+        } catch {
+          /* a damaged task file must not break loading or editing */
+        }
+      }
       const observed: Workspace = {
         get readOnly() { return readOnly },
         kind: raw.kind,
         fs: observeFs(previewFs(raw.fs, () => readOnly), (paths) => {
-          paths.forEach((p) => changedPaths.add(p))
+          paths.forEach((p) => {
+            changedPaths.add(p)
+            if (isTaskMetaPath(p)) metaChanged = true
+          })
           if (changeTimer) return
           changeTimer = setTimeout(() => {
             changeTimer = null
             const paths = [...changedPaths].sort()
             changedPaths.clear()
             if (bridge?.connected && paths.length > 0) bridge.send({ type: 'change', paths })
+            if (metaChanged) {
+              metaChanged = false
+              void sendProgress()
+            }
           }, CHANGE_DELAY_MS)
         }),
       }
@@ -113,14 +130,17 @@ export function EmbedApp({ config, runner: injected, catalog: injectedCatalog, l
         setWorkspace({ ...observed, readOnly })
         setRevision((r) => r + 1)
         bridge?.send({ type: 'loaded', id: message.id })
+        await sendProgress()
       }
 
       submitNow.current = async () => {
         await flush.current?.()
-        bridge?.send({ type: 'submit', files: await collectFiles(raw.fs) })
+        const files = await collectFiles(raw.fs)
+        const tasks = await collectTaskProgress(raw.fs)
+        bridge?.send({ type: 'submit', files, tasks })
       }
       const handle = (message: Incoming) => enqueue(() => handleNow(message))
-      bridge = new EmbedBridge(win ?? (window as unknown as BridgeWindow), config.embedOrigins, handle, ['read-only-preview', 'run'])
+      bridge = new EmbedBridge(win ?? (window as unknown as BridgeWindow), config.embedOrigins, handle, ['read-only-preview', 'run', 'task-progress'])
       bridgeRef.current = bridge
       unwatch = reporter.watch()
       bridge.start()
